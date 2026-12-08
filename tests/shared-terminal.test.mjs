@@ -28,9 +28,9 @@ for (const [name, source, file] of targets) {
   let text = await readFile(join(root, 'vendor/deepseek-harness/packages', source, 'lib', file), 'utf8');
   if (file === 'client.terminal.js') {
     // The bundled stylesheet text can differ between platform builds.
-    const xtermRule = /\.xterm(?=\s*\{)/u;
-    assert.match(text, xtermRule);
-    text = text.replace(xtermRule, '/* fixture: generated stylesheet variation */.xterm');
+    const variedText = text.replace(/\.xterm(?=\s*\{)/u, '/* fixture: generated stylesheet variation */.xterm');
+    if (variedText === text) throw new Error('Cannot vary the generated xterm stylesheet in the fixture');
+    text = variedText;
   }
   original.set(name + '/' + file, text);
   await mkdir(join(path, '..'), { recursive: true });
