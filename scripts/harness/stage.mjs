@@ -17,6 +17,7 @@ import {
 } from "node:fs/promises";
 import { dirname, join, relative, resolve, sep } from "node:path";
 import { fileURLToPath } from "node:url";
+import { build } from "esbuild";
 import {
   embeddedNodeChildEnvironment,
 } from "../../config/embedded-node-runtime.mts";
@@ -391,11 +392,6 @@ async function writeDeployRoot(
     join(generatedPackageDir, "package.json"),
     `${JSON.stringify(manifest, null, 2)}\n`,
   );
-  await writeFileAtomic(
-    join(generatedPackageDir, "index.mjs"),
-    runtimeEntrySource(contract.packageName),
-  );
-  await cp(join(projectRoot, "scripts/harness/desktop-host.mjs"), join(generatedPackageDir, "desktop-host.mjs"));
   return manifest;
 }
 
@@ -1083,7 +1079,14 @@ async function main() {
       join(candidateRuntimeRoot, "index.mjs"),
       runtimeEntrySource(contract.packageName),
     );
-    await cp(join(projectRoot, "scripts/harness/desktop-host.mjs"), join(candidateRuntimeRoot, "desktop-host.mjs"));
+    await build({
+      entryPoints: [join(projectRoot, "scripts/harness/desktop-host.mjs")],
+      outfile: join(candidateRuntimeRoot, "desktop-host.mjs"),
+      bundle: true,
+      platform: "node",
+      format: "esm",
+      target: "node24",
+    });
     await pruneNodePtyPrebuilds(candidateRuntimeRoot);
     const pruneReport = await pruneRuntimeArtifacts(candidateRuntimeRoot);
     const runtimeInspection = await inspectPrunedRuntime(

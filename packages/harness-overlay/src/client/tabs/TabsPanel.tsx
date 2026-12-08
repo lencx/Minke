@@ -1,5 +1,5 @@
 import { mainSessionId, type HarnessSessionList } from "../core/sessions.ts";
-import { Button } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import {
   useEffect,
   useRef,

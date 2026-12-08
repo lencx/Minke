@@ -1,6 +1,6 @@
 import { mainSessionId, type HarnessSessionList } from "../core/sessions.ts";
 import { PanelHeaderIcon } from "../core/HeaderIcons.tsx";
-import { Button } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import {
   createElement,
   useSyncExternalStore,

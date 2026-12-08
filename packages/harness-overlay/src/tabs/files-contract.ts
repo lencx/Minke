@@ -18,6 +18,8 @@ export const TABS_FILES_VIEW_STATE_WRITE_CHANNEL =
   "minke:tabs:files:view-state:write";
 
 export const FILES_MAX_ENTRIES = 2_000;
+export const FILES_SYNTAX_ASSETS_PATH = "/minke/files-syntax";
+export const FILES_SYNTAX_HIGHLIGHT_MAX_CHARACTERS = 256 * 1_024;
 export const FILES_MAX_WATCH_PATHS = 128;
 export const FILES_TEXT_PREVIEW_MAX_BYTES = 8 * 1_024 * 1_024;
 export const FILES_IMAGE_PREVIEW_MAX_BYTES = 32 * 1_024 * 1_024;

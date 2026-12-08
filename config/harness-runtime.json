@@ -1,9 +1,9 @@
 {
   "repository": "deepseek-ai/deepseek-harness",
   "submodulePath": "vendor/deepseek-harness",
-  "commit": "2e39e70496aa02986ca6a820c5d497e816b69d7e",
+  "commit": "da0d9842537f4ce472691d53ad9467eaa5a0b0a8",
   "packageName": "@deepseek-ai/dsh",
-  "packageVersion": "0.2.2-rc.5",
+  "packageVersion": "0.2.3-alpha.4",
   "frontendPackageName": "@deepseek-ai/dsh-web-frontend",
   "pnpmVersion": "11.28.5",
   "runtimeSizeBudgetBytes": {
@@ -16,7 +16,6 @@
     "patches/deepseek-harness/win32-directory-picker.patch",
     "patches/deepseek-harness/windows-background-processes.patch",
     "patches/deepseek-harness/optional-plugin-isolation.patch",
-    "patches/deepseek-harness/embedded-profile-resolution.patch",
     "patches/deepseek-harness/model-runtime-composition.patch",
     "patches/deepseek-harness/web-fetch-composition.patch",
     "patches/deepseek-harness/dynamic-trusted-hosts.patch",

@@ -18,7 +18,7 @@ native `data-ds-theme-source` attribute, and picked files use `__DSH_HOST_PATHS_
 The former product-only locale and theme bridges are removed; these integrations
 need no compiled-runtime patch.
 
-`win32-directory-picker.patch` targets DSH `0.2.2-rc.5` at `2e39e70496aa02986ca6a820c5d497e816b69d7e`.
+`win32-directory-picker.patch` targets DSH `0.2.3-alpha.4` at `da0d9842537f4ce472691d53ad9467eaa5a0b0a8`.
 
 - routes the directory dialog worker and Windows ACL sandbox runner through `MINKE_NODE_EXECUTABLE`, with Electron Node mode explicitly restored for the dialog worker;
 - keeps the dialog worker's IPC channel open through non-terminal `showing` progress and disconnects only after a terminal result.
@@ -32,7 +32,7 @@ Harness now decodes selected UTF-16 paths through a pointer-sized buffer without
 
 `windows-background-processes.patch` is pinned to the same Harness commit. It:
 
-- hides background processes for Windows process inspection, sandbox probes, browser handoff, the SDK child runtime, and the experimental LiveShare worker;
+- hides background processes for Windows process inspection, sandbox probes, browser handoff, the SDK child runtime, and the experimental LiveShare and Environment workers;
 - retains upstream's hidden `taskkill` helpers, hides the Windows Job runner, and makes the fallback subprocess spawner's `windowsHide` value explicitly `true` for the staged-artifact audit;
 - leaves PTY/ConPTY terminal sessions on their dedicated `spawnTerminal` lifecycle path.
 
@@ -53,7 +53,7 @@ argument so Explorer can show requested folders. Only that argv-only runner at
 its two pinned artifact paths is admitted; altered options and extra launches
 still fail the audit. The bundled runner keeps Minke's environment scrubbing.
 
-LibreOffice Kit `0.2.3` redistributes engine and frame-forwarding build sources
+LibreOffice Kit `0.2.4` redistributes engine and frame-forwarding build sources
 alongside its runtime. The process audit checks runtime launch sites and skips
 the declared engine rebuild scripts and the three pinned frame-forwarding
 build scripts. The shipped runtime retains the sources and licenses.
@@ -67,14 +67,9 @@ build scripts. The shipped runtime retains the sources and licenses.
 The CLI now delegates package operations to Plugin Manager, which uses execa
 and the bundled pnpm adapter; the old CLI spawn patches are removed.
 
-`embedded-profile-resolution.patch` makes the main and Worker profile resolvers
-use Node's exposed internal modules when Minke launches with
-`--expose-internals`, as Cordis's own loader already does. The new upstream
-resolver otherwise unconditionally uses `node-addon-require-builtin` 0.1.9,
-whose runtime fingerprint list rejects Minke's Electron 43.4.0. The resolver's
-loader-shape checks remain intact, and launches without the flag retain the
-upstream addon path. Remove this patch when upstream supports exposed internals
-in both profile resolvers or the bundled addon supports Minke's Electron.
+`embedded-profile-resolution.patch` is retired. The main and Worker use DSH's
+upstream profile resolver with `node-addon-require-builtin` 0.1.10 and the same
+Electron 44.11.5 / Node.js 24.22.3 runtime as DSH Desktop.
 
 `model-runtime-composition.patch` selects Minke's local-model wrapper at the
 existing `llm-pi-ai` entry in the staged base bundle. Cordis treats a patch's
@@ -194,8 +189,9 @@ The runtime uses Session v4 and lifecycle-scoped SessionHandles.
 After loading its Node bootstrap, Minke's desktop entry invokes the public
 `runProfile()` interface with the existing `web` profile and product overlay.
 The native token plugin supplies the authenticated browser URL through
-`webserver/entry-url`. The desktop channel publishes readiness, reports quit
-inspection, and acknowledges shutdown. CLI and migration invocations call `runCli()`.
+`webserver/entry-url`. The desktop channel publishes readiness, reports task
+state from DSH Desktop's quit inspector, and acknowledges shutdown. CLI and
+migration invocations call `runCli()`.
 Minke delegates Session creation, inspection, follow streams, and export to
 SessionController; Harness owns locking and adjacent format migrations, including
 v3 to v4, which write new logs and retain committed predecessors. Downgrade reads are not
@@ -213,13 +209,13 @@ The production deploy allows unused workspace patches because the upstream
 production dependency closure. The complete frozen workspace install still
 validates all declared patches.
 
-The macOS ARM64 `0.2.2-rc.5` runtime measures about 579 MiB across 20,400
+The macOS ARM64 `0.2.3-alpha.4` runtime measures about 455 MiB across 21,807
 files, including the LibreOffice Kit platform packages. The staging gate
 enforces a 1 GiB and 25,000-file budget on every platform.
 
-The pinned source declares React 18 types at its workspace root. The manual
-React type symlink adapter is retired; the native frozen install and build own
-type resolution. Browser product bundles consume the official RemoteError
+The pinned source uses React 19. The native frozen install and build resolve
+the upstream types, and the product loads its UI components from the upstream
+`ui-primitives/client` module. Browser product bundles consume the official RemoteError
 source leaf, avoiding the protocol root's Host-only Cordis dependency before
 Harness has been built.
 

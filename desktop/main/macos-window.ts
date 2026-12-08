@@ -14,5 +14,6 @@ export function macOSWindowOptions():
     backgroundColor: "#00000000",
     vibrancy: "under-window",
     visualEffectState: "followWindow",
+    acceptFirstMouse: true,
   };
 }

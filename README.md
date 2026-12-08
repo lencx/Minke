@@ -189,14 +189,14 @@ Replace the example path with the downloaded package path.
 
 Build Minke on the same operating system and CPU architecture as the package you need. The build produces distributables for the current host under `out/make`; this project does not support cross-platform packaging from a single host.
 
-The current source uses **DSH v0.2.2-rc.5**. The source commit and applied patches are recorded in the [runtime configuration](./config/harness-runtime.json). See the [DSH upgrade notes (Chinese)](./docs/dsh-upgrade.md) for changes and migration details.
+The current source uses **DSH v0.2.3-alpha.4**. The source commit and applied patches are recorded in the [runtime configuration](./config/harness-runtime.json). See the [DSH upgrade notes (Chinese)](./docs/dsh-upgrade.md) for changes and migration details.
 
 On macOS and Linux, Minke reads the login shell's environment once at startup so tools, model services, and plugin commands can use its PATH and proxy settings. Each shell attempt has a 10-second deadline; failures fall back to another system shell, then to the inherited environment. `MINKE_LOGIN_SHELL_TIMEOUT_MS` sets this deadline in milliseconds. Minke keeps the selected Data Home and its own runtime settings.
 
 Prerequisites:
 
 - Git with submodule support. The `vendor/deepseek-harness` submodule must be checked out.
-- Node.js 24 or newer.
+- Node.js 24.22.3 or newer in the 24.x line, or Node.js 26.13.1 or newer.
 - pnpm 11.28.5, with the repository dependencies installed before running the scripts.
 - macOS: an Apple Silicon or Intel Mac with Xcode Command Line Tools. The `.dmg` target can only be built on macOS.
 - Windows: a Windows x64 host. Visual Studio 2022 Build Tools with the **Desktop development with C++** workload may be needed if a native dependency must be compiled locally.

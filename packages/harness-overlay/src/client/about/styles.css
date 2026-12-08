@@ -8,6 +8,7 @@
   width: 36px;
   height: 36px;
   margin: 4px 2px 0 auto;
+  pointer-events: none;
 }
 
 .minke-about[data-wide="true"] {
@@ -20,10 +21,11 @@
   margin: 0;
 }
 
+/* DSH's slot items may be wrapped in display: contents elements. */
 :where(div):has(
   > div
     > [data-slot="sidebar.footer.action"]
-    > .minke-about[data-wide="true"]
+      .minke-about[data-wide="true"]
 ) {
   position: relative;
 }
@@ -31,7 +33,7 @@
 :where(div):has(
   > div
     > [data-slot="sidebar.footer.action"]
-    > .minke-about[data-wide="true"]
+      .minke-about[data-wide="true"]
 )
   > :where(div):has(> [data-slot="sidebar.settings"]) {
   box-sizing: border-box;
@@ -51,6 +53,7 @@
 
 .minke-about > .minke-about__trigger {
   width: 28px;
+  pointer-events: auto;
   color: var(--dsw-alias-label-tertiary);
 }
 

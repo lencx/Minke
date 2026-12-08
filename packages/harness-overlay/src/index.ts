@@ -5,6 +5,7 @@ import {
   installMinkePwaHost,
   type PwaWebServer,
 } from "./host/pwa.ts";
+import { installMinkeSyntaxAssets, type SyntaxAssetsWebServer } from "./host/syntax-assets.ts";
 import {
   apply as installAgentBrowserTools,
 } from "./host/agent-browser-tools.ts";
@@ -197,7 +198,7 @@ interface MinkeHostContext {
       next: () => Promise<unknown>,
     ) => Promise<unknown>,
   ): unknown;
-  readonly webServer: PwaWebServer & RemotePreviewWebServer;
+  readonly webServer: PwaWebServer & RemotePreviewWebServer & SyntaxAssetsWebServer;
 }
 
 function configuredRoot(config: Config | undefined): string {
@@ -286,5 +287,6 @@ export function apply(
     () => installMinkePwaHost(ctx.webServer),
     "minke-host: PWA resources",
   );
+  ctx.effect(() => installMinkeSyntaxAssets(ctx.webServer), "minke-host: Files syntax assets");
   ctx.plugin(MinkeWorkspace, { rootPath });
 }

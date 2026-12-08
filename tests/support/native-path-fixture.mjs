@@ -1,14 +1,14 @@
-export const inject = ["sessionController", "webServer"];
+export const inject = ["desktopFiles", "webServer"];
 
 /** Replace only the OS launch, retaining the real Remote and Host path verification. */
 export function apply(ctx) {
   const openedPaths = [];
   ctx.effect(() => {
-    const controller = ctx.sessionController;
-    const { openPath, canOpenPath } = controller;
-    controller.openPath = async (path, signal) => { signal.throwIfAborted(); openedPaths.push(path); };
-    controller.canOpenPath = () => true;
-    return () => { controller.openPath = openPath; controller.canOpenPath = canOpenPath; };
+    const desktopFiles = ctx.desktopFiles;
+    const { openPath, canOpenPath } = desktopFiles;
+    desktopFiles.openPath = async (path, signal) => { signal.throwIfAborted(); openedPaths.push(path); };
+    desktopFiles.canOpenPath = () => true;
+    return () => { desktopFiles.openPath = openPath; desktopFiles.canOpenPath = canOpenPath; };
   }, "smoke: native file opener");
   ctx.webServer.register({
     kind: "exact", path: "/smoke/opened-paths",

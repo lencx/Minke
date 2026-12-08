@@ -135,7 +135,7 @@ test("GitHub Actions packages each supported desktop platform", async () => {
     source,
     /uses:\s*actions\/setup-node@820762786026740c76f36085b0efc47a31fe5020\s+# v7\.0\.0/u,
   );
-  assert.match(source, /node-version:\s*"24"/u);
+  assert.match(source, /node-version:\s*"24\.22\.3"/u);
   assert.match(source, /cache:\s*pnpm/u);
   assert.match(
     source,

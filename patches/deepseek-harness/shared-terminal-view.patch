@@ -1,11 +1,14 @@
 diff --git a/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/client.js b/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/client.js
 --- a/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/client.js
 +++ b/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/client.js
-@@ -740,2 +740,3 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-api-terminal-controller`, f
+@@ -1234,4 +1234,5 @@
+     adopted = /* @__PURE__ */ new Set();
      openTabs = [];
 +    tabOwners = new Map();
      constructor(ctx, remote) {
-@@ -837,4 +838,6 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-api-terminal-controller`, f
+       super(ctx, `webTerminals`);
+@@ -1331,6 +1332,8 @@
+       this.reconcileHolds();
      }
 -    retainTabs(tabs) {
 -      this.openTabs = tabs;
@@ -14,16 +17,21 @@ diff --git a/node_modules/@deepseek-ai/dsh-api-terminal-controller/lib/client.js
 +      else this.tabOwners.delete(owner);
 +      this.openTabs = [...this.tabOwners.values()].flat();
        this.reconcileHolds();
+     }
 diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.js b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.js
 --- a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.js
 +++ b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.js
-@@ -45,3 +45,3 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-terminal`
+@@ -48,5 +48,5 @@
+     return (0, react_jsx_runtime.jsxs)(`div`, { className: TerminalGuide_module_css_default.entry, "data-sidebar-right-guide-entry": kind, children: [(0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `ghost`, className: TerminalGuide_module_css_default.main, "aria-label": description === void 0 ? title : `${title} ${description}`, "aria-keyshortcuts": shortcut?.aria, onClick: launchShell }), (0, react_jsx_runtime.jsx)(`span`, { className: TerminalGuide_module_css_default.icon, "aria-hidden": `true`, children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.PluginArtworkTerminal, { size: description === void 0 ? 22 : 26 }) }), (0, react_jsx_runtime.jsxs)(`span`, { className: TerminalGuide_module_css_default.text, children: [(0, react_jsx_runtime.jsxs)(`span`, { className: TerminalGuide_module_css_default.titleRow, children: [(0, react_jsx_runtime.jsx)(`span`, { className: TerminalGuide_module_css_default.title, "aria-hidden": `true`, children: title }), (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Menu, { open, portal: true, autoFocus: true, align: `end`, className: TerminalGuide_module_css_default.menu, items: items.length === 0 ? [{ id: `empty`, label: t(`shellEmpty`), disabled: true }] : items, selectedId: state.phase === `ready` ? state.choices.selectedShell : void 0, onClose: closeShellMenu, onSelect: selectShellPath, anchor: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `ghost`, className: TerminalGuide_module_css_default.trigger, "aria-label": t(`shell`), "aria-haspopup": `menu`, "aria-expanded": open, onClick: toggleShellMenu, children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconChevronDownOutlineRegular, {}) }) })] }), description !== void 0 && (0, react_jsx_runtime.jsx)(`span`, { className: TerminalGuide_module_css_default.description, "aria-hidden": `true`, children: description })] }), shortcut !== void 0 && shortcut.keys.length > 0 && (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.ShortcutKeys, { keys: shortcut.keys, className: TerminalGuide_module_css_default.shortcut })] });
    }
 -  const LoadedTerminalBody = (0, react.lazy)(async () => ({ default: (await require.async(`./client.terminal.js`)).TerminalBody }));
 +  const LoadedTerminalBody = (0, react.lazy)(async () => ({ default: (await require.async(`./client.terminal.js`)).TerminalView }));
    function LazyTerminalBody(props) {
-@@ -149,2 +149,30 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-terminal`
-     const theme = { getSnapshot: () => ctx.theme.getTheme(), subscribe: (listener) => ctx.on(`theme/change`, listener) };
+     return (0, react_jsx_runtime.jsx)(react.Suspense, { fallback: null, children: (0, react_jsx_runtime.jsx)(LoadedTerminalBody, { ...props }) });
+@@ -151,8 +151,37 @@
+     }), `ui-sidebar-terminal.close`);
+     const inject2 = (sessionId) => ({ view: (key) => view(sessionId, key), keyedHooks: { terminal: (key) => view(sessionId, key).state } });
++    const theme = { getSnapshot: () => ctx.theme.getTheme(), subscribe: listener => ctx.on(`theme/change`, listener) };
 +    // Shared native screen for Sidebar and embedded bottom tabs. The
 +    // provider owns its DOM, xterm, model and application color resets.
 +    let appearance = Object.freeze({});
@@ -53,15 +61,17 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client
 +    });
 +    ctx.effect(() => disposeTerminalUI, "minke: shared terminal view");
      ctx.effect(() => ctx.slots.inject(`sidebar.right.tab.guide.entry`, () => ctx.slots.register({ name: `sidebar.right.tab.guide.entry`, key: id, locale: namespace, inject: (sessionId) => ({ hooks: { shortcuts: ctx.shortcuts.catalog }, loadShells: (signal) => ctx.webTerminals.launchShells(sessionId, signal), selectShell: (path) => {
-@@ -152,3 +180,3 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-terminal`
+       ctx.webTerminals.selectShell(path);
      } }) }, TerminalGuide)), `ui-sidebar-terminal.guide`);
--    ctx.effect(() => ctx.slots.inject(`sidebar.right.pane.tab`, () => ctx.slots.register({ name: `sidebar.right.pane.tab`, key: id, locale: namespace, inject: (sessionId) => ({ ...inject2(sessionId), hooks: { theme } }) }, LazyTerminalBody)), `ui-sidebar-terminal.body`);
-+    ctx.effect(() => ctx.slots.inject(`sidebar.right.pane.tab`, () => ctx.slots.register({ name: `sidebar.right.pane.tab`, key: id, locale: namespace, inject: (sessionId) => ({ ...inject2(sessionId), hooks: { theme } }) }, SidebarTerminalBody)), `ui-sidebar-terminal.body`);
+-    ctx.effect(() => ctx.slots.inject(`sidebar.right.pane.tab`, () => ctx.slots.register({ name: `sidebar.right.pane.tab`, key: id, locale: namespace, inject: inject2 }, LazyTerminalBody)), `ui-sidebar-terminal.body`);
++    ctx.effect(() => ctx.slots.inject(`sidebar.right.pane.tab`, () => ctx.slots.register({ name: `sidebar.right.pane.tab`, key: id, locale: namespace, inject: inject2 }, SidebarTerminalBody)), `ui-sidebar-terminal.body`);
      ctx.effect(() => ctx.slots.inject(`sidebar.right.pane.tab.title`, () => ctx.slots.register({ name: `sidebar.right.pane.tab.title`, key: id, locale: namespace, inject: inject2 }, TerminalTitle)), `ui-sidebar-terminal.title`);
+     const openAgentTerminals = (sessionId, terminals) => {
 diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.terminal.js b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.terminal.js
 --- a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.terminal.js
 +++ b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client.terminal.js
-@@ -11440,5 +11440,7 @@ ${s3.join(`
+@@ -11442,7 +11442,9 @@
+       })])];
      }
 -    update(background, foreground) {
 -      if (this.defaults.background === background && this.defaults.foreground === foreground) return;
@@ -72,7 +82,9 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client
 +      if (JSON.stringify(this.defaults) === JSON.stringify(next)) return;
 +      this.defaults = next;
        this.apply();
-@@ -11517,7 +11519,8 @@ ${s3.join(`
+     }
+@@ -11567,13 +11569,11 @@
+     } };
    }
 -  function TerminalBody({ useTabInfo, useTerminal, useTheme, view, t }) {
 -    const { tab } = useTabInfo();
@@ -86,34 +98,41 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client
 +      "--dsw-alias-label-primary": appearance.theme?.foreground
 +    };
      (0, react.useEffect)(() => model.mount(), [model]);
-@@ -11525,5 +11528,5 @@ ${s3.join(`
-     const newTerminal = (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, { variant: `primary`, size: state.issue === `missingTerminal` ? `md` : `sm`, icon: (0, react_jsx_runtime.jsx)(`span`, { className: terminal_module_css_default.actionIcon, "aria-hidden": `true`, children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.IconPlusOutlineRegular, {}) }), onClick: () => {
+-    const openTerminalTab = (0, react.useCallback)(() => {
 -      tab.actions.openTab(`terminal`, { replaceTab: true });
-+      onNewTerminal();
-     }, children: t(`new`) });
+-    }, [tab.actions]);
+     const connectTerminal = (0, react.useCallback)(() => {
+       model.connect();
+@@ -11583,6 +11583,6 @@
+     }, [model]);
+     if (state === void 0) return null;
+-    const newTerminal = (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `primary`, size: state.issue === `missingTerminal` ? `md` : `sm`, icon: (0, react_jsx_runtime.jsx)(`span`, { className: terminal_module_css_default.actionIcon, "aria-hidden": `true`, children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPlusOutlineRegular, {}) }), onClick: openTerminalTab, children: t(`new`) });
 -    if (state.issue === `missingTerminal`) return (0, react_jsx_runtime.jsx)(`section`, { className: terminal_module_css_default.root, "data-sidebar-terminal": true, children: (0, react_jsx_runtime.jsxs)(`div`, { className: terminal_module_css_default.empty, children: [(0, react_jsx_runtime.jsxs)(`svg`, { width: `36`, height: `36`, viewBox: `0 0 28 28`, fill: `none`, "aria-hidden": `true`, children: [(0, react_jsx_runtime.jsx)(`rect`, { x: `3`, y: `5`, width: `22`, height: `19`, rx: `3`, fill: `#17191d` }), (0, react_jsx_runtime.jsx)(`path`, { d: `m8 10 4 4-4 4M15 18h5`, stroke: `#fff`, strokeWidth: `1.7`, strokeLinecap: `round`, strokeLinejoin: `round` })] }), (0, react_jsx_runtime.jsx)(`p`, { className: terminal_module_css_default.emptyMessage, role: `alert`, children: t(`missingTerminal`) }), newTerminal] }) });
++    const newTerminal = (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `primary`, size: state.issue === `missingTerminal` ? `md` : `sm`, icon: (0, react_jsx_runtime.jsx)(`span`, { className: terminal_module_css_default.actionIcon, "aria-hidden": `true`, children: (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.IconPlusOutlineRegular, {}) }), onClick: onNewTerminal, children: t(`new`) });
 +    if (state.issue === `missingTerminal`) return (0, react_jsx_runtime.jsx)(`section`, { className: terminal_module_css_default.root, "data-sidebar-terminal": true, "data-terminal-renderer": "dsh", style, children: (0, react_jsx_runtime.jsxs)(`div`, { className: terminal_module_css_default.empty, children: [(0, react_jsx_runtime.jsxs)(`svg`, { width: `36`, height: `36`, viewBox: `0 0 28 28`, fill: `none`, "aria-hidden": `true`, children: [(0, react_jsx_runtime.jsx)(`rect`, { x: `3`, y: `5`, width: `22`, height: `19`, rx: `3`, fill: `#17191d` }), (0, react_jsx_runtime.jsx)(`path`, { d: `m8 10 4 4-4 4M15 18h5`, stroke: `#fff`, strokeWidth: `1.7`, strokeLinecap: `round`, strokeLinejoin: `round` })] }), (0, react_jsx_runtime.jsx)(`p`, { className: terminal_module_css_default.emptyMessage, role: `alert`, children: t(`missingTerminal`) }), newTerminal] }) });
      const error = state.phase === `disconnected` ? void 0 : state.issue === void 0 ? state.error ?? state.info?.error : t(state.issue);
-@@ -11538,3 +11541,3 @@ ${s3.join(`
-     const readOnly = state.phase === `connected` && state.info?.state === `running` && !state.writable;
--    return (0, react_jsx_runtime.jsxs)(`section`, { className: terminal_module_css_default.root, "data-sidebar-terminal": true, children: [(status !== void 0 || retry || readOnly) && (0, react_jsx_runtime.jsxs)(`div`, { className: terminal_module_css_default.status, role: `status`, children: [status, readOnly && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [t(`readonly`), ` `, (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, { variant: `outline`, size: `sm`, onClick: () => {
-+    return (0, react_jsx_runtime.jsxs)(`section`, { className: terminal_module_css_default.root, "data-sidebar-terminal": true, "data-terminal-renderer": "dsh", style, children: [(status !== void 0 || retry || readOnly) && (0, react_jsx_runtime.jsxs)(`div`, { className: terminal_module_css_default.status, role: `status`, children: [status, readOnly && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [t(`readonly`), ` `, (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives.Button, { variant: `outline`, size: `sm`, onClick: () => {
-       model.connect();
-@@ -11544,3 +11547,3 @@ ${s3.join(`
-       model.connect();
--    }, children: t(`reconnect`) })), ended && newTerminal] }), state.info !== void 0 && (0, react_jsx_runtime.jsx)(TerminalScreen, { state, model, visible: tab.visible, label: t(`title`), theme }), error !== void 0 && (0, react_jsx_runtime.jsx)(`p`, { className: terminal_module_css_default.error, role: `alert`, children: t(`failed`, { message: error }) })] });
-+    }, children: t(`reconnect`) })), ended && newTerminal] }), state.info !== void 0 && (0, react_jsx_runtime.jsx)(TerminalScreen, { state, model, visible, label: t(`title`), theme, appearance }), error !== void 0 && (0, react_jsx_runtime.jsx)(`p`, { className: terminal_module_css_default.error, role: `alert`, children: t(`failed`, { message: error }) })] });
+     let status;
+@@ -11597,10 +11597,10 @@
+     let retryKey = `retry`;
+     if (state.phase === `disconnected`) retryKey = `reconnect`;
+-    return (0, react_jsx_runtime.jsxs)(`section`, { className: terminal_module_css_default.root, "data-sidebar-terminal": true, children: [(status !== void 0 || retry || readOnly) && (0, react_jsx_runtime.jsxs)(`div`, { className: terminal_module_css_default.status, role: `status`, children: [status, readOnly && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [t(`readonly`), ` `, (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `outline`, size: `sm`, onClick: connectTerminal, children: t(`control`) })] }), retry && (state.info === void 0 ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `outline`, size: `sm`, onClick: refreshTerminal, children: t(retryKey) }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `outline`, size: `sm`, onClick: connectTerminal, children: t(`reconnect`) })), ended && newTerminal] }), state.info !== void 0 && (0, react_jsx_runtime.jsx)(TerminalScreen, { state, model, visible: tab.visible, label: t(`title`), theme }), error !== void 0 && (0, react_jsx_runtime.jsx)(`p`, { className: terminal_module_css_default.error, role: `alert`, children: t(`failed`, { message: error }) })] });
++    return (0, react_jsx_runtime.jsxs)(`section`, { className: terminal_module_css_default.root, "data-sidebar-terminal": true, "data-terminal-renderer": "dsh", style, children: [(status !== void 0 || retry || readOnly) && (0, react_jsx_runtime.jsxs)(`div`, { className: terminal_module_css_default.status, role: `status`, children: [status, readOnly && (0, react_jsx_runtime.jsxs)(react_jsx_runtime.Fragment, { children: [t(`readonly`), ` `, (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `outline`, size: `sm`, onClick: connectTerminal, children: t(`control`) })] }), retry && (state.info === void 0 ? (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `outline`, size: `sm`, onClick: refreshTerminal, children: t(retryKey) }) : (0, react_jsx_runtime.jsx)(_deepseek_ai_dsh_client_ui_primitives_client.Button, { variant: `outline`, size: `sm`, onClick: connectTerminal, children: t(`reconnect`) })), ended && newTerminal] }), state.info !== void 0 && (0, react_jsx_runtime.jsx)(TerminalScreen, { state, model, visible, label: t(`title`), theme, appearance }), error !== void 0 && (0, react_jsx_runtime.jsx)(`p`, { className: terminal_module_css_default.error, role: `alert`, children: t(`failed`, { message: error }) })] });
    }
-@@ -11549,3 +11552,3 @@ ${s3.join(`
+   const TYPED_INPUT_WINDOW_MS = 250;
+   const INPUT_GESTURES = [`keydown`, `beforeinput`, `paste`, `compositionend`, `drop`, `mousedown`, `touchstart`];
    const FOCUS_REPORTS = /* @__PURE__ */ new Set([`\x1B[I`, `\x1B[O`]);
 -  function TerminalScreen({ state, model, visible, label, theme }) {
 +  function TerminalScreen({ state, model, visible, label, theme, appearance }) {
      const element = (0, react.useRef)(null);
-@@ -11557,2 +11560,3 @@ ${s3.join(`
+     const terminal = (0, react.useRef)(void 0);
+@@ -11610,4 +11610,5 @@
+     const fontFamily = terminalFontFamily(theme.fontFamilies.terminal);
      const fontSize = theme.fontSizes.terminal;
 +    const lineHeight = appearance.lineHeight ?? 1;
      const current = (0, react.useRef)({ state, visible, fontFamily, fontSize });
-@@ -11599,12 +11603,20 @@ ${s3.join(`
+     current.current = { state, visible, fontFamily, fontSize };
+@@ -11654,14 +11655,22 @@
+     (0, react.useLayoutEffect)(() => {
        const style = getComputedStyle(element.current);
 -      colors.current.update(style.backgroundColor, style.color);
 -    }, [theme, model]);
@@ -140,8 +159,11 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-terminal/lib/client
 +      return () => { disposed = true; };
 +    }, [fontFamily, fontSize, lineHeight, model]);
      (0, react.useLayoutEffect)(() => {
-@@ -11650,3 +11662,3 @@ ${s3.join(`
+       const xterm = terminal.current;
+@@ -11705,5 +11714,5 @@
+     model.resize(cols, rows);
    }
 -  exports.TerminalBody = TerminalBody;
 +  exports.TerminalView = TerminalView;
    return module.exports;
+ }, meta: () => ({ stylesheets: { "node_modules/@xterm/xterm/css/xterm.css": { text: (context) => `.xterm{cursor:text;-webkit-user-select:none;-ms-user-select:none;user-select:none;position:relative}.xterm.focus,.xterm:focus{outline:none}.xterm .xterm-helpers{z-index:5;position:absolute;top:0}.xterm .xterm-helper-textarea{opacity:0;z-index:-5;white-space:nowrap;resize:none;border:0;width:0;height:0;margin:0;padding:0;position:absolute;top:0;left:-9999em;overflow:hidden}.xterm .composition-view{color:#fff;white-space:nowrap;z-index:1;background:#000;display:none;position:absolute}.xterm .composition-view.active{display:block}.xterm .xterm-viewport{cursor:default;background-color:#000;position:absolute;inset:0;overflow-y:scroll}.xterm .xterm-screen{position:relative}.xterm .xterm-screen canvas{position:absolute;top:0;left:0}.xterm-char-measure-element{visibility:hidden;line-height:normal;display:inline-block;position:absolute;top:0;left:-9999em}.xterm.enable-mouse-events{cursor:default}.xterm.xterm-cursor-pointer,.xterm .xterm-cursor-pointer{cursor:pointer}.xterm.column-select.focus{cursor:crosshair}.xterm .xterm-accessibility:not(.debug),.xterm .xterm-message{z-index:10;color:#0000;pointer-events:none;position:absolute;inset:0}.xterm .xterm-accessibility-tree:not(.debug) ::selection{color:#0000}.xterm .xterm-accessibility-tree{user-select:text;white-space:pre;font-family:monospace}.xterm .xterm-accessibility-tree>div{transform-origin:0;width:fit-content}.xterm .live-region{width:1px;height:1px;position:absolute;left:-9999px;overflow:hidden}.xterm-dim{opacity:1!important}.xterm-underline-1{text-decoration:underline}.xterm-underline-2{text-decoration:underline double}.xterm-underline-3{text-decoration:underline wavy}.xterm-underline-4{text-decoration:underline dotted}.xterm-underline-5{text-decoration:underline dashed}.xterm-overline{text-decoration:overline}.xterm-overline.xterm-underline-1{text-decoration:underline overline}.xterm-overline.xterm-underline-2{text-decoration:overline double underline}.xterm-overline.xterm-underline-3{text-decoration:overline wavy underline}.xterm-overline.xterm-underline-4{text-decoration:overline dotted underline}.xterm-overline.xterm-underline-5{text-decoration:overline dashed underline}.xterm-strikethrough{text-decoration:line-through}.xterm-screen .xterm-decoration-container .xterm-decoration{z-index:6;position:absolute}.xterm-screen .xterm-decoration-container .xterm-decoration.xterm-decoration-top-layer{z-index:7}.xterm-decoration-overview-ruler{z-index:8;pointer-events:none;position:absolute;top:0;right:0}.xterm-decoration-top{z-index:2;position:relative}.xterm .xterm-scrollable-element>.scrollbar{cursor:default}.xterm .xterm-scrollable-element>.scrollbar>.scra{cursor:pointer;font-size:11px!important}.xterm .xterm-scrollable-element>.visible{opacity:1;z-index:11;background:0 0;transition:opacity .1s linear}.xterm .xterm-scrollable-element>.invisible{opacity:0;pointer-events:none}.xterm .xterm-scrollable-element>.invisible.fade{transition:opacity .8s linear}.xterm .xterm-scrollable-element>.shadow{display:none;position:absolute}.xterm .xterm-scrollable-element>.shadow.top{width:100%;height:3px;box-shadow:var(--vscode-scrollbar-shadow,#000) 0 6px 6px -6px inset;display:block;top:0;left:3px}.xterm .xterm-scrollable-element>.shadow.left{width:3px;height:100%;box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset;display:block;top:3px;left:0}.xterm .xterm-scrollable-element>.shadow.top-left-corner{width:3px;height:3px;display:block;top:0;left:0}.xterm .xterm-scrollable-element>.shadow.top.left{box-shadow:var(--vscode-scrollbar-shadow,#000) 6px 0 6px -6px inset}` }, "src/client/terminal.module.css": { text: (context) => `.zAb9Pa_root{box-sizing:border-box;height:100%;min-height:0;color:var(--dsw-alias-label-primary);flex-direction:column;flex:1;padding-top:8px;font-size:13px;display:flex}.zAb9Pa_screen{min-width:0;min-height:0;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-base);flex:1;padding:8px;overflow:hidden}.zAb9Pa_screen .xterm{height:100%}.zAb9Pa_screen .xterm-viewport{background:var(--dsw-alias-bg-base)}.zAb9Pa_status{background:var(--dsw-alias-bg-l2);flex-wrap:wrap;align-items:center;gap:8px;padding:5px 12px;display:flex}.zAb9Pa_error{overflow-wrap:anywhere;color:var(--dsw-alias-label-primary);background:var(--dsw-alias-bg-l2);margin:0;padding:10px 12px}.zAb9Pa_empty{text-align:center;flex-direction:column;flex:1;justify-content:center;align-items:center;gap:16px;min-height:0;padding:24px;display:flex;overflow:auto}.zAb9Pa_emptyMessage{overflow-wrap:anywhere;max-width:28ch;margin:0;line-height:1.6}.zAb9Pa_actionIcon{display:flex}.zAb9Pa_screen .xterm-cursor{opacity:1}.zAb9Pa_screen .xterm .xterm-rows .xterm-cursor.xterm-cursor-block{background-color:var(--terminal-cursor);color:var(--terminal-cursor-accent)}.zAb9Pa_screen .xterm .xterm-rows .xterm-cursor.xterm-cursor-block:not(.xterm-cursor-blink){background-color:var(--terminal-cursor)!important;color:var(--terminal-cursor-accent)!important}.zAb9Pa_screen .xterm .xterm-rows .xterm-cursor.xterm-cursor-outline{outline-color:var(--terminal-cursor)}.zAb9Pa_screen .xterm .xterm-rows .xterm-cursor.xterm-cursor-bar{box-shadow:1px 0 0 var(--terminal-cursor) inset}.zAb9Pa_screen .xterm .xterm-rows .xterm-cursor.xterm-cursor-underline{border-bottom-color:var(--terminal-cursor)}.zAb9Pa_screen .xterm .xterm-rows.xterm-focus .xterm-cursor.xterm-cursor-block.xterm-cursor-blink{animation:1s step-end infinite zAb9Pa_terminal-cursor-blink}@keyframes zAb9Pa_terminal-cursor-blink{0%{background-color:var(--terminal-cursor);color:var(--terminal-cursor-accent)}50%{background-color:var(--terminal-cursor-cell-background);color:var(--terminal-cursor-cell-foreground)}}` } } }) });

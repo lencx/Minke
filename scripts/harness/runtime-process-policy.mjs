@@ -399,11 +399,11 @@ async function libreOfficeBuildSources(firstPartyRoot) {
   // exception to the pinned packages and their declared rebuild scripts.
   const sources = new Set();
   for (const entry of await readdir(firstPartyRoot, { withFileTypes: true })) {
-    const engine = /^libreoffice-kit-(?:(?:darwin|win32)-(?:arm64|x64)|wasm)$/u.test(entry.name);
+    const engine = /^libreoffice-kit-(?:(?:darwin|win32)-(?:arm64|x64)|linux-(?:arm64|x64)-glibc)$/u.test(entry.name);
     if (!entry.isDirectory() || (!engine && entry.name !== "libreoffice-kit")) continue;
     const packageRoot = join(firstPartyRoot, entry.name);
     const manifest = JSON.parse(await readFile(join(packageRoot, "package.json"), "utf8"));
-    if (manifest.name !== `@deepseek-ai/${entry.name}` || manifest.version !== "0.2.3") continue;
+    if (manifest.name !== `@deepseek-ai/${entry.name}` || manifest.version !== "0.2.4") continue;
     if (!engine) {
       for (const file of ["build.mjs", "build-webgpu.mjs", "source-identity.mjs"]) {
         const path = `frame-forwarding/scripts/${file}`;

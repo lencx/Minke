@@ -1588,6 +1588,7 @@ async function run() {
     await assertRetainedBrowserPosition(window, 'tab switching');
     await waitFor(() => rendererValue(window, `() =>
       !document.getAnimations().some(animation =>
+        animation.timeline instanceof DocumentTimeline &&
         (animation.playState === 'running' || animation.pending) &&
         animation.effect?.getComputedTiming().endTime !== Infinity)
     `), 'native tab transitions to finish before measuring idle layout work');

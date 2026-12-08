@@ -25,6 +25,10 @@ export const EXACT_PATH_ALIASES:
       target:
         "vendor/deepseek-harness/packages/llm/llm/lib/index.js",
     },
+    {
+      specifier: "@deepseek-ai/dsh-client-ui-primitives/client",
+      target: "vendor/deepseek-harness/packages/client/ui-primitives/src/client/index.ts",
+    },
   ]);
 
 export const PATH_ALIASES: readonly PathAliasDefinition[] = Object.freeze([

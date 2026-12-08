@@ -10,7 +10,7 @@ import {
 import { basename, join, relative, resolve } from "node:path";
 import { writeFileAtomic } from "./runtime-state.mjs";
 
-export const RUNTIME_PRUNE_POLICY_VERSION = 9;
+export const RUNTIME_PRUNE_POLICY_VERSION = 10;
 
 const DOCUMENTATION_FILE =
   /^(?:readme|changelog|changes|history)(?:\.(?:md|markdown|txt))?$/iu;
@@ -26,6 +26,12 @@ const PUBLISHED_PACKAGE_BAGGAGE_DIRECTORIES = Object.freeze([
   `${MISTRAL_PACKAGE_DIRECTORY}/src`,
   `${MISTRAL_PACKAGE_DIRECTORY}/tests`,
 ]);
+// These SDKs supply their runtime as compiled JS. Keep any source paths their
+// manifests publish, including OpenAI's exported auth transport type.
+const SDK_SOURCE_VERSIONS = Object.freeze({
+  "openai": "7.59.0",
+  "@anthropic-ai/sdk": "0.129.0",
+});
 const NODE_PTY_WINDOWS_ONLY_DIRECTORIES = Object.freeze([
   "node_modules/node-pty/deps/winpty",
   "node_modules/node-pty/third_party/conpty",
@@ -301,8 +307,44 @@ require("node:child_process").execFileSync(
   };
 }
 
+function manifestTargets(value) {
+  if (typeof value === "string") return [value];
+  if (value === null || typeof value !== "object") return [];
+  return Object.values(value).flatMap(manifestTargets);
+}
+
+async function sdkSourceRules(root) {
+  const rules = [];
+  for (const [name, version] of Object.entries(SDK_SOURCE_VERSIONS)) {
+    const directory = `node_modules/${name}`;
+    let manifest;
+    try {
+      manifest = JSON.parse(await readFile(join(root, directory, "package.json"), "utf8"));
+    } catch (error) {
+      if (error.code === "ENOENT") continue;
+      throw error;
+    }
+    if (manifest.name !== name || manifest.version !== version) continue;
+    const sources = manifestTargets({
+      exports: manifest.exports,
+      imports: manifest.imports,
+      main: manifest.main,
+      module: manifest.module,
+      types: manifest.types,
+      browser: manifest.browser,
+      bin: manifest.bin,
+    }).map(path => path.replace(/^\.\//u, "")).filter(path => pathInDirectory(path, "src"));
+    // A patterned export may cover any matching source. Preserve that SDK's
+    // whole source tree until the pattern can be audited explicitly.
+    if (sources.some(path => path.includes("*"))) continue;
+    rules.push({ directory: `${directory}/src`, retained: sources.map(path => `${directory}/${path}`) });
+  }
+  return rules;
+}
+
 async function collectRuntimeArtifacts(runtimeRoot, target = {}) {
   const absoluteRoot = resolve(runtimeRoot);
+  const sdkSources = await sdkSourceRules(absoluteRoot);
   const rootInfo = await lstat(absoluteRoot);
   if (!rootInfo.isDirectory() || rootInfo.isSymbolicLink()) {
     throw new Error(`runtime root is not a directory: ${absoluteRoot}`);
@@ -330,11 +372,13 @@ async function collectRuntimeArtifacts(runtimeRoot, target = {}) {
       files += 1;
       bytes += info.size;
       const relativePath = relative(absoluteRoot, path);
+      const normalizedPath = normalizedRuntimePath(relativePath);
+      const sdkSource = sdkSources.some(rule => pathInDirectory(normalizedPath, rule.directory) &&
+        !rule.retained.some(retained => pathInDirectory(normalizedPath, retained)));
       const category =
         runtimeArtifactCategory(relativePath, target) ??
-        (isUnoptimizedEsbuildLauncher(relativePath, info.size)
-          ? "duplicateTooling"
-          : undefined);
+        (sdkSource ? "publishedPackageBaggage" : undefined) ??
+        (isUnoptimizedEsbuildLauncher(relativePath, info.size) ? "duplicateTooling" : undefined);
       if (category !== undefined) {
         candidates.push({
           bytes: info.size,

@@ -25,6 +25,7 @@ import {
 import {
   MINKE_PWA_ROUTES,
 } from "@minke/harness-overlay/pwa-contract.ts";
+import { FILES_SYNTAX_ASSETS_PATH } from "@minke/harness-overlay/tabs/files-contract.ts";
 import {
   browserFilesPort,
   browserTabsPort,
@@ -1797,7 +1798,7 @@ test("Minke Host mounts Files on the native shared Remote API and withdraws with
 
   const api = await workspaceApi(t);
   let workspace;
-  const pwaRoutes = [];
+  const routes = [];
   const indexTaps = [];
   const context = {
     agents: {
@@ -1817,7 +1818,7 @@ test("Minke Host mounts Files on the native shared Remote API and withdraws with
     },
     webServer: {
       register(route) {
-        pwaRoutes.push(route);
+        routes.push(route);
         return () => {};
       },
       tapIndex(transform) {
@@ -1830,7 +1831,7 @@ test("Minke Host mounts Files on the native shared Remote API and withdraws with
   await workspace;
   assert.equal(indexTaps.length, 1);
   assert.deepEqual(
-    pwaRoutes.map(({ path }) => path),
+    routes.map(({ path }) => path),
     [
       MINKE_REMOTE_PREVIEW_ROUTE,
       MINKE_PWA_ROUTES.manifest,
@@ -1841,8 +1842,14 @@ test("Minke Host mounts Files on the native shared Remote API and withdraws with
       MINKE_PWA_ROUTES.icon512,
       MINKE_PWA_ROUTES.maskableIcon512,
       MINKE_PWA_ROUTES.appleTouchIcon,
+      FILES_SYNTAX_ASSETS_PATH,
     ],
   );
+  const syntaxAssets = routes.find(route => route.path === FILES_SYNTAX_ASSETS_PATH);
+  assert.equal(syntaxAssets.auth, "required");
+  assert.equal((await syntaxAssets.resource(new Request(
+    `http://localhost${FILES_SYNTAX_ASSETS_PATH}/package.json`,
+  ))).status, 404);
   const call = api.call;
 
   const capabilities = await call("capabilities", {});

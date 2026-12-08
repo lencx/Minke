@@ -1,32 +1,8 @@
 /**
  * Minke's process adapter for DSH's public runProfile interface.
- * Quit inspection follows DSH Desktop. The Web profile supplies the browser
- * entry for Minke's Electron window and Remote Access.
+ * The Web profile supplies the browser entry for the Electron window and Remote Access.
  */
-
-/** Count the same interruptible work as DSH Desktop's quit/update inspector. */
-export async function inspectDesktopTasks(ctx) {
-  const agents = ctx.get("agents");
-  const jobs = ctx.get("jobs");
-  if (agents === undefined || jobs === undefined) {
-    throw new Error("Desktop task services are unavailable");
-  }
-  const liveAgents = agents.list();
-  const activeTasks = liveAgents.some(agent => agent.status === "running" ||
-    agent.inbox.nextTurn.length > 0 || agent.inbox.nextStep.length > 0) ||
-    [undefined, ...liveAgents].some(agent => jobs.list(agent?.id)
-      .some(job => job.status === "running" || job.status === "stopping"));
-  let scheduledTasks = false;
-  for (const agent of liveAgents) {
-    const activity = await ctx.waterfall("workspace/session-activity",
-      { sessionId: agent.id }, () => Promise.resolve([]));
-    if (activity.some(entry => entry.kind === "schedule")) {
-      scheduledTasks = true;
-      break;
-    }
-  }
-  return { activeTasks, scheduledTasks };
-}
+import { installDesktopQuitInspection } from "../../vendor/deepseek-harness/apps/desktop-host/src/quit-inspection.ts";
 
 /** Own the private parent channel through boot, inspection, and profile disposal. */
 export async function runDesktopHost(boot, channel = process) {
@@ -36,6 +12,7 @@ export async function runDesktopHost(boot, channel = process) {
     channel.send(message, error => error == null ? resolve() : reject(error));
   });
   let running;
+  let inspectQuit;
   let stopping;
   const application = Promise.resolve().then(boot);
   const stop = () => stopping ??= (async () => {
@@ -55,8 +32,8 @@ export async function runDesktopHost(boot, channel = process) {
     if (message.type !== "quit-inspection" || !Number.isSafeInteger(message.requestId)) return;
     void (async () => {
       try {
-        if (running === undefined || stopping !== undefined) throw new Error("Desktop Host is unavailable");
-        const inspection = await inspectDesktopTasks(running.ctx);
+        if (inspectQuit === undefined || stopping !== undefined) throw new Error("Desktop Host is unavailable");
+        const inspection = await inspectQuit();
         if (stopping !== undefined) throw new Error("Desktop Host is stopping");
         await send({ type: "quit-inspection", requestId: message.requestId, ...inspection });
       } catch (error) {
@@ -73,6 +50,7 @@ export async function runDesktopHost(boot, channel = process) {
     running = await application;
     if (stopping !== undefined || !channel.connected) { await stop(); return; }
     const { ctx } = running;
+    inspectQuit = installDesktopQuitInspection(ctx);
     const origin = `http://127.0.0.1:${String(ctx.webServer.port)}`;
     const entries = [];
     ctx.emit(ctx.webServer, "webserver/entry-url", origin, entries);

@@ -23,6 +23,10 @@ const environment = {
 delete environment.ELECTRON_RUN_AS_NODE;
 
 try {
+  const executable = require("electron");
+  const fixture = join(projectRoot, "tests", "agent-browser-conversation-runtime.cjs");
+  // Real sidebar input needs an active desktop for the duration of the run.
+  const keepDisplayAwake = process.platform === "darwin" && environment.MINKE_SIDEBAR_UI_E2E === "1";
   const code = await new Promise((resolveExit, reject) => {
     const successMarker =
       environment.MINKE_SIDEBAR_UI_E2E === '1'
@@ -31,8 +35,8 @@ try {
     let outputTail = "";
     let passed = false;
     const child = spawn(
-      require("electron"),
-      [join(projectRoot, "tests", "agent-browser-conversation-runtime.cjs")],
+      keepDisplayAwake ? "/usr/bin/caffeinate" : executable,
+      keepDisplayAwake ? ["-di", executable, fixture] : [fixture],
       {
         cwd: projectRoot,
         env: environment,

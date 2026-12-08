@@ -25,7 +25,7 @@ async function fixture() {
   };
   const dependencies = {
     react: React, "react/jsx-runtime": jsx,
-    "@deepseek-ai/dsh-client-ui-primitives": {}, "@deepseek-ai/dsh-client-store": store,
+    "@deepseek-ai/dsh-client-ui-primitives/client": {}, "@deepseek-ai/dsh-client-store": store,
   };
   let provider;
   const source = await readFile(new URL("../vendor/deepseek-harness/packages/client/ui-message-feedback/lib/client.js", import.meta.url), "utf8");

@@ -506,8 +506,8 @@ export class SqliteAgentBrowserHistory
         WHERE visit_id IN (
           SELECT visit_id
           FROM visits
-          ORDER BY visited_at DESC, visit_id DESC
-          LIMIT -1 OFFSET ?
+          ORDER BY visited_at ASC, visit_id ASC
+          LIMIT MAX(0, (SELECT COUNT(*) FROM visits) - ?)
         )
       `).run(this.#maxRetainedVisits);
       this.#database.exec("COMMIT");
@@ -583,12 +583,16 @@ export class SqliteAgentBrowserHistory
     this.#ensureOpen();
     const request = parseAgentBrowserHistoryReadRequest(value);
     const summary = this.#readSummary();
-    const queryPatterns = request.query === undefined
-      ? []
-      : request.query.split(" ").map(likePattern);
-    const beforeVisitedAt =
-      request.before?.visitedAt ?? null;
-    const beforeVisitId = request.before?.visitId ?? null;
+    const predicates: string[] = [];
+    const parameters: (number | string)[] = [];
+    if (request.actor !== undefined) {
+      predicates.push("visit.actor = ?");
+      parameters.push(request.actor);
+    }
+    if (request.before !== undefined) {
+      predicates.push("(visit.visited_at, visit.visit_id) < (?, ?)");
+      parameters.push(request.before.visitedAt, request.before.visitId);
+    }
     const searchableText = `
       (
         COALESCE(visit.search_query, '')
@@ -602,12 +606,13 @@ export class SqliteAgentBrowserHistory
         || visit.pathname
       )
     `;
-    const searchPredicate = queryPatterns.length === 0
-      ? "1 = 1"
-      : queryPatterns.map(
-          () =>
-            `${searchableText} LIKE ? ESCAPE '\\' COLLATE NOCASE`,
-        ).join(" AND ");
+    for (const term of request.query?.split(" ") ?? []) {
+      predicates.push(`${searchableText} LIKE ? ESCAPE '\\' COLLATE NOCASE`);
+      parameters.push(likePattern(term));
+    }
+    const whereClause = predicates.length === 0
+      ? ""
+      : `WHERE ${predicates.join(" AND ")}`;
     const rows = this.#database.prepare(`
       SELECT
         visit.visit_id,
@@ -629,29 +634,10 @@ export class SqliteAgentBrowserHistory
         ON path.path_key = visit.path_key
       LEFT JOIN site_icons AS icon
         ON icon.origin = visit.origin
-      WHERE
-        (? IS NULL OR visit.actor = ?)
-        AND (${searchPredicate})
-        AND (
-          ? IS NULL
-          OR visit.visited_at < ?
-          OR (
-            visit.visited_at = ?
-            AND visit.visit_id < ?
-          )
-        )
+      ${whereClause}
       ORDER BY visit.visited_at DESC, visit.visit_id DESC
       LIMIT ?
-    `).all(
-      request.actor ?? null,
-      request.actor ?? null,
-      ...queryPatterns,
-      beforeVisitedAt,
-      beforeVisitedAt,
-      beforeVisitedAt,
-      beforeVisitId,
-      request.limit + 1,
-    ).map(row);
+    `).all(...parameters, request.limit + 1).map(row);
     const pageRows = rows.slice(0, request.limit);
     const hasMore = rows.length > request.limit;
     const lastRow = pageRows.at(-1);

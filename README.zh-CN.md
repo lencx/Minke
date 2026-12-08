@@ -170,14 +170,14 @@ sudo dnf install "/path/to/minke-package.rpm"
 
 请在与目标安装包相同的操作系统和 CPU 架构上构建 Minke。构建产物位于 `out/make`，本项目不支持在单一宿主机上进行跨平台打包。
 
-当前源码使用 **DSH v0.2.2-rc.5**。源码提交和补丁记录见 [runtime 配置](./config/harness-runtime.json)，功能变化和迁移事项见 [DSH 升级说明](./docs/dsh-upgrade.md)。
+当前源码使用 **DSH v0.2.3-alpha.4**。源码提交和补丁记录见 [runtime 配置](./config/harness-runtime.json)，功能变化和迁移事项见 [DSH 升级说明](./docs/dsh-upgrade.md)。
 
 macOS 和 Linux 下，Minke 启动时会读取一次登录 shell 的环境，让工具、模型服务和插件命令使用其中的 PATH 与代理设置。每次 shell 尝试限时 10 秒，失败后尝试其他系统 shell，全部失败则沿用启动环境；可通过 `MINKE_LOGIN_SHELL_TIMEOUT_MS` 设置毫秒数。已选 Data Home 和 Minke 的运行时参数保持不变。
 
 环境依赖：
 
 - 支持 submodule 的 Git，并确保已检出 `vendor/deepseek-harness` 子模块。
-- Node.js 24 或更高版本。
+- Node.js 24.x（至少 24.22.3），或 Node.js 26.13.1 及以上版本。
 - pnpm 11.28.5；执行脚本前需已安装仓库依赖。
 - macOS：Apple Silicon 或 Intel Mac，并安装 Xcode Command Line Tools；`.dmg` 只能在 macOS 上构建。
 - Windows：Windows x64；如果原生依赖需要在本地编译，可能还需要安装 Visual Studio 2022 Build Tools，并选择 **Desktop development with C++** 工作负载。

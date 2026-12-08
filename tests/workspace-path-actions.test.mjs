@@ -49,15 +49,15 @@ test("a desktop directory permission denial offers a native folder picker and re
   assert.equal(tabs.tab(id).payload.error, undefined);
 });
 
-test("Files uses remote.session in either data transport and follows Host capability", async () => {
+test("Files uses remote.desktopFiles in either data transport and follows Host capability", async () => {
   const paths = new HostWorkspacePaths();
   const permission = deferred();
   const opened = [];
   const changes = [];
   const unsubscribe = paths.subscribe(() => changes.push(paths.getSnapshot()));
   const disconnect = paths.connect({
-    canOpenWorkspacePath: () => permission.promise,
-    async openWorkspacePath(request, signal) { opened.push({ request, signal }); return { ok: true, value: { opened: true } }; },
+    canOpen: () => permission.promise,
+    async open(request, signal) { opened.push({ request, signal }); return { ok: true, value: { opened: true } }; },
   });
   const desktop = desktopFilesPort({ minkeDesktop: { files: {
     async list({ path }) { return { path, entries: [], truncated: false }; },
@@ -101,9 +101,9 @@ test("late capability answers and open completions cannot outlive the Host bindi
   const paths = new HostWorkspacePaths();
   const first = deferred(), opening = deferred();
   let signal;
-  const disconnectOld = paths.connect({ canOpenWorkspacePath: () => first.promise });
+  const disconnectOld = paths.connect({ canOpen: () => first.promise });
   const disconnectCurrent = paths.connect({
-    async canOpenWorkspacePath() { return { ok: true, value: false }; },
+    async canOpen() { return { ok: true, value: false }; },
   });
   first.resolve({ ok: true, value: true });
   await settle();
@@ -111,8 +111,8 @@ test("late capability answers and open completions cannot outlive the Host bindi
   disconnectOld();
   disconnectCurrent();
   const disconnect = paths.connect({
-    async canOpenWorkspacePath() { return { ok: true, value: true }; },
-    openWorkspacePath(_request, lifetime) { signal = lifetime; return opening.promise; },
+    async canOpen() { return { ok: true, value: true }; },
+    open(_request, lifetime) { signal = lifetime; return opening.promise; },
   });
   await settle();
   const pending = paths.open("/workspace");
@@ -142,8 +142,8 @@ test("standard Host errors reach the Files error surface and unavailable actions
     assert.equal(toolbar(), "");
     assert.equal(preview().includes("Open containing folder"), false);
     const disconnect = paths.connect({
-      async canOpenWorkspacePath() { return { ok: true, value: true }; },
-      async openWorkspacePath() { return { ok: false, error: new Error("Path has no verified Host path") }; },
+      async canOpen() { return { ok: true, value: true }; },
+      async open() { return { ok: false, error: new Error("Path has no verified Host path") }; },
     });
     await settle();
     assert.match(toolbar(), /Open in system file manager/u);
@@ -155,7 +155,7 @@ test("standard Host errors reach the Files error surface and unavailable actions
     assert.equal(toolbar(), "");
     assert.equal(preview().includes("Open containing folder"), false);
     for (const answer of [{ ok: false, error: new Error("unauthorized") }, { ok: true, value: "true" }]) {
-      const disconnect = paths.connect({ async canOpenWorkspacePath() { return answer; } });
+      const disconnect = paths.connect({ async canOpen() { return answer; } });
       await settle();
       assert.equal(paths.getSnapshot(), false);
       disconnect();
@@ -163,11 +163,11 @@ test("standard Host errors reach the Files error surface and unavailable actions
   } finally { files.dispose(); tabs.dispose(); }
 });
 
-test("path actions attach and detach with the tracked remote.session scope", async () => {
+test("path actions attach and detach with the tracked remote.desktopFiles scope", async () => {
   let connectScope, cleanup;
-  const remote = { session: { async canOpenWorkspacePath() { return { ok: true, value: true }; } } };
+  const remote = { desktopFiles: { async canOpen() { return { ok: true, value: true }; } } };
   const paths = installWorkspacePathActions({ inject(dependencies, callback) {
-    assert.deepEqual(dependencies, ["remote.session"]);
+    assert.deepEqual(dependencies, ["remote.desktopFiles"]);
     connectScope = callback;
   } });
   assert.equal(paths.getSnapshot(), false);

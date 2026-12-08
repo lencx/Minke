@@ -1,4 +1,4 @@
-import type { ReactNode } from "react";
+import { createContext, useContext, useEffect, useState, type ReactNode } from "react";
 import {
   ArrowLeft,
   ArrowRight,
@@ -13,6 +13,7 @@ import {
   FileSymlink,
   FileText,
   FileQuestion,
+  Folder,
   FolderOpen,
   FolderSymlink,
   FolderTree,
@@ -25,11 +26,8 @@ import {
 import {
   LucideIcon,
 } from "@minke/harness-overlay/client/tabs/components/LucideIcon.ts";
-import {
-  loadFileIcon,
-  loadFolderIcon,
-  type LoadedFileIcon,
-} from "./file-icon-loader.ts";
+import { loadFileIconCatalog } from "./client-chunks.ts";
+import type { LoadedFileIcon } from "./file-icon-loader.ts";
 
 type IconProps = { readonly size?: number };
 type NamedIconProps = IconProps & {
@@ -38,6 +36,29 @@ type NamedIconProps = IconProps & {
 type DirectoryIconProps = NamedIconProps & {
   readonly expanded?: boolean;
 };
+
+type FileIconCatalog = Awaited<ReturnType<typeof loadFileIconCatalog>>;
+const FileIconContext = createContext<FileIconCatalog | undefined>(undefined);
+let loadedCatalog: FileIconCatalog | undefined;
+
+export function FileIconProvider({ active, children }: {
+  readonly active: boolean;
+  readonly children: ReactNode;
+}): ReactNode {
+  const [catalog, setCatalog] = useState(() => loadedCatalog);
+  useEffect(() => {
+    if (!active || catalog !== undefined) return;
+    let cancelled = false;
+    void loadFileIconCatalog().then(icons => {
+      loadedCatalog = icons;
+      if (!cancelled) setCatalog(icons);
+    }, () => {
+      // Keep the generic icons available if the chunk cannot load.
+    });
+    return () => { cancelled = true; };
+  }, [active, catalog]);
+  return <FileIconContext.Provider value={catalog}>{children}</FileIconContext.Provider>;
+}
 
 function VscodeIcon(props: {
   readonly icon: LoadedFileIcon;
@@ -74,9 +95,13 @@ export function MorePreviewIcon(props: IconProps): ReactNode {
 export function DirectoryIcon(
   props: DirectoryIconProps,
 ): ReactNode {
+  const catalog = useContext(FileIconContext);
+  if (catalog === undefined) {
+    return <LucideIcon icon={props.expanded ? FolderOpen : Folder} size={props.size} />;
+  }
   return (
     <VscodeIcon
-      icon={loadFolderIcon(props.name ?? "", {
+      icon={catalog.loadFolderIcon(props.name ?? "", {
         expanded: props.expanded,
       })}
       size={props.size}
@@ -85,9 +110,11 @@ export function DirectoryIcon(
 }
 
 export function FileIcon(props: NamedIconProps): ReactNode {
+  const catalog = useContext(FileIconContext);
+  if (catalog === undefined) return <LucideIcon icon={FileText} size={props.size} />;
   return (
     <VscodeIcon
-      icon={loadFileIcon(props.name ?? "")}
+      icon={catalog.loadFileIcon(props.name ?? "")}
       size={props.size}
     />
   );

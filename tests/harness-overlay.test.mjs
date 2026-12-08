@@ -460,7 +460,11 @@ test("the built client half is a Harness module-loader bundle", () => {
   assert.match(bundle, /data-editor/u);
   assert.match(bundle, /codemirror/u);
   assert.match(bundle, /minke-vscode-file-icon/u);
-  assert.match(bundle, /file-type-rust/u);
+  const fileIconChunk = readFileSync(
+    new URL("../packages/harness-overlay/lib/client.file-icons.js", import.meta.url),
+    "utf8",
+  );
+  assert.match(fileIconChunk, /file-type-rust/u);
   assert.match(
     bundle,
     /minke-overlay: \$\{[\w$]+\} Terminal tab renderer/u,
@@ -487,7 +491,7 @@ test("the built client half is a Harness module-loader bundle", () => {
   assert.match(bundle, /data:image\/png;base64/u);
   assert.deepEqual(
     [...new Set([...bundle.matchAll(/require\(["'](@deepseek-ai\/[^"']+)["']\)/gu)].map(([, id]) => id))],
-    ["@deepseek-ai/dsh-client-ui-primitives"],
+    ["@deepseek-ai/dsh-client-ui-primitives/client"],
     "only the shared native UI platform module may remain external",
   );
 });

@@ -98,6 +98,17 @@ header:has([data-minke-tabs-layout-actions])
   visibility: hidden;
 }
 
+/* The docked pane can already be visible while the conversation track is
+   moving. Its chrome owns that space until the overlay seats are in place. */
+:is([data-animating], [data-rightbar-collapsed]):has(
+  > [data-rightbar-col] [data-sidebar-right-session]:not([hidden])
+    [data-sidebar-right-panel="push"][data-sidebar-right-open]
+)
+  > [data-shell-overlay]
+  :is([data-minke-new-session-tabs-action], [data-minke-new-session-remote-hub-action]) {
+  visibility: hidden;
+}
+
 [data-minke-tabs-header-action] {
   --minke-icon-button-size: 15px;
   width: 28px;

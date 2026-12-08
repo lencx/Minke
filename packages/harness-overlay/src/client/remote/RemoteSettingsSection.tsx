@@ -1,4 +1,4 @@
-import { Button, Input } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, Input } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import {
   CircleQuestionMark,
   RotateCw,

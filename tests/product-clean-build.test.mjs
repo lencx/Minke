@@ -72,8 +72,29 @@ test("product packages build before Harness has generated any protocol output", 
   assert.equal(modules.length, 1);
   assert.equal(modules[0].id, "@lencx/minke-harness-overlay");
   assert.equal(typeof modules[0].factory, "function");
+  for (const file of ["client.file-icons.js", "client.syntax-highlight.js"]) {
+    assert.ok(bundle.includes(`require.async("./${file}")`), `${file} must load through DSH`);
+    const chunk = await readFile(join(dirname(bundlePath), file), "utf8");
+    runInNewContext(chunk, {
+      window: { __ModuleLoader__: { load: (entry) => modules.push(entry) } },
+    });
+    assert.equal(modules.at(-1).id, modules[0].id);
+    assert.equal(modules.at(-1).chunk, file);
+    assert.equal(typeof modules.at(-1).factory, "function");
+  }
   const sourceMap = JSON.parse(await readFile(`${bundlePath}.map`, "utf8"));
-  assert.ok(bundle.includes('require("@deepseek-ai/dsh-client-ui-primitives")'),
+  assert.ok(!sourceMap.sources.some(path => /@iconify-json\/vscode-icons|@shikijs\/langs/u.test(path.replaceAll("\\", "/"))),
+    "the startup bundle must omit the file icon catalog and syntax grammars");
+  const syntaxBridgePath = join(dirname(bundlePath), "client.syntax-highlight.js");
+  const syntaxBridge = await readFile(syntaxBridgePath, "utf8");
+  const syntaxBridgeMap = JSON.parse(await readFile(`${syntaxBridgePath}.map`, "utf8"));
+  assert.ok(!syntaxBridgeMap.sources.some(path => /@shikijs\/langs/u.test(path.replaceAll("\\", "/"))));
+  for (const entry of ["worker", "engine"]) {
+    const file = syntaxBridge.match(new RegExp(`syntax-${entry}-[A-Z0-9]{8}\\.js`, "u"))?.[0];
+    assert.ok(file, `the syntax bridge must address a revisioned ${entry} entry`);
+    await access(join(dirname(bundlePath), "syntax", file));
+  }
+  assert.ok(bundle.includes('require("@deepseek-ai/dsh-client-ui-primitives/client")'),
     "injected controls must resolve the host's shared native UI module");
   assert.ok(!sourceMap.sources.some(path => /\/dsh-client-ui-primitives\/|\/ui-primitives\/src\//u.test(path.replaceAll("\\", "/"))),
     "the overlay must not bundle a second native UI implementation");

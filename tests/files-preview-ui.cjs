@@ -23,6 +23,7 @@ async function verifyFilesPreviewUI({ window, rendererValue, waitFor, workspace,
   await click('[data-sidebar-right-guide] [data-option="files"]');
   const host = '.minke-tabs-native-host[data-kind="files"]:not([inert])';
   await waitFor(() => rendererValue(window, `() => document.querySelector('${host} .minke-files-explorer') !== null`), 'new Files instance');
+  await waitFor(() => rendererValue(window, `() => document.querySelector('${host} .minke-files-explorer .minke-vscode-file-icon > *') !== null`), 'file icon catalog rendered');
   const openFile = async name => {
     const path = join(workspace, name);
     await click(`${host} [data-kind="file"][title=${JSON.stringify(path)}]`);
@@ -134,7 +135,7 @@ async function verifyFilesPreviewUI({ window, rendererValue, waitFor, workspace,
   const openedBefore = (await readOpenedFilePaths()).length;
   await click(more);
   await click(`${menu} [data-option="open-folder"]`);
-  await waitFor(async () => (await readOpenedFilePaths()).length === openedBefore + 1, 'containing folder opened through Session Remote');
+  await waitFor(async () => (await readOpenedFilePaths()).length === openedBefore + 1, 'containing folder opened through desktopFiles');
   assert.equal((await readOpenedFilePaths()).at(-1), workspace, 'file jump opens its directory, not the file in a default application');
   assert.equal(await rendererValue(window, `() => document.querySelector('${host} .cm-content')?.textContent.includes('Unsaved preview')`), true, 'opening the containing folder preserves the draft');
   await rendererValue(window, '() => { window.confirm = () => false; return true; }');
@@ -172,7 +173,33 @@ async function verifyFilesPreviewUI({ window, rendererValue, waitFor, workspace,
   } finally { if (!wasVisible) window.hide(); }
   await choose('source');
   assert.equal(await rendererValue(window, `() => document.querySelector('${host} .cm-content')?.textContent.includes('<!doctype html>')`), true);
-  await openFile('preview-source.ts');
+  await rendererValue(window, `() => {
+    const postMessage = Worker.prototype.postMessage;
+    const probe = window.__minkeSyntaxProbe = { postMessage, highlighted: false };
+    Worker.prototype.postMessage = function (request, ...args) {
+      if (request?.path === ${JSON.stringify(join(workspace, 'preview-source.ts'))}) {
+        const onReply = ({ data }) => {
+          if (data?.id !== request.id) return;
+          this.removeEventListener('message', onReply);
+          probe.highlighted = data.result?.language === 'typescript';
+        };
+        this.addEventListener('message', onReply);
+      }
+      return postMessage.call(this, request, ...args);
+    };
+    return true;
+  }`);
+  try {
+    await openFile('preview-source.ts');
+    await waitFor(() => rendererValue(window, `() => window.__minkeSyntaxProbe.highlighted &&
+      document.querySelector('${host} .cm-content [data-shiki-token]') !== null`), 'TypeScript highlighting from the Files worker');
+  } finally {
+    await rendererValue(window, `() => {
+      Worker.prototype.postMessage = window.__minkeSyntaxProbe.postMessage;
+      delete window.__minkeSyntaxProbe;
+      return true;
+    }`);
+  }
   await click(more);
   assert.equal(await rendererValue(window, `() => document.querySelector('${menu} [data-option="preview"]') === null`), true, 'source-only files do not offer a rendered view');
   pressKey('Escape');

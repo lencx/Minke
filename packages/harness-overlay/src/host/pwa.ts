@@ -304,7 +304,9 @@ export const MINKE_PWA_BOOTSTRAP = [
   "state.launchObserver.observe(root,{childList:true});",
   "revealApp();",
   "}",
-  'if("serviceWorker" in navigator&&window.isSecureContext){',
+  // The native Desktop recovery path owns failures of the local Host.
+  // A service worker would keep the Electron renderer alive after its window closes.
+  'if("serviceWorker" in navigator&&window.isSecureContext&&window.dshDesktop?.protocolVersion!==1){',
   `state.serviceWorker=navigator.serviceWorker.register(${JSON.stringify(
     MINKE_PWA_ROUTES.serviceWorker,
   )},{scope:"/",updateViaCache:"none"}).catch((error)=>{`,

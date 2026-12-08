@@ -79,6 +79,35 @@ test("runtime size budgets reject regressions at the byte boundary", () => {
   );
 });
 
+test("SDK pruning removes only the audited unexported sources", async () => {
+  await withTemporaryRuntime(async (root) => {
+    const openai = join(root, "node_modules", "openai");
+    const anthropic = join(root, "node_modules", "@anthropic-ai", "sdk");
+    const unexported = join(openai, "src", "client.ts");
+    const authType = join(openai, "src", "internal", "auth.cts");
+    const runtime = join(openai, "index.js");
+    const futureSource = join(anthropic, "src", "client.ts");
+    for (const file of [unexported, authType, runtime, futureSource]) {
+      await mkdir(dirname(file), { recursive: true });
+      await writeFile(file, "export {};\n");
+    }
+    await writeFile(join(openai, "package.json"), JSON.stringify({
+      name: "openai",
+      version: "7.59.0",
+      exports: { ".": "./index.js", "./auth": { types: "./src/internal/auth.cts" } },
+    }));
+    await writeFile(join(anthropic, "package.json"), JSON.stringify({
+      name: "@anthropic-ai/sdk",
+      version: "0.130.0",
+    }));
+
+    const report = await pruneRuntimeArtifacts(root);
+    assert.equal(report.removed.categories.publishedPackageBaggage?.files, 1);
+    await assert.rejects(access(unexported), { code: "ENOENT" });
+    await Promise.all([authType, runtime, futureSource].map(file => access(file)));
+  });
+});
+
 test("runtime file budgets reject small-file regressions at the boundary", () => {
   assert.doesNotThrow(() => assertRuntimeFileBudget(100, 100));
   assert.throws(

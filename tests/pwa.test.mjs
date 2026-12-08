@@ -5,6 +5,7 @@ import { runInNewContext } from "node:vm";
 import { inflateSync } from "node:zlib";
 import {
   injectMinkePwaHead,
+  MINKE_PWA_BOOTSTRAP,
   MINKE_PWA_MANIFEST,
   MINKE_PWA_ROUTES,
   MINKE_PWA_SERVICE_WORKER,
@@ -391,6 +392,28 @@ test("PWA index metadata is branded, early, and idempotent", () => {
     /#root:has\(> :not\(\[data-minke-pwa-launch\]\)\)/u,
   );
   assert.doesNotMatch(once, /href="\/favicon\.svg"/u);
+});
+
+test("PWA bootstrap registers the offline worker only for browser clients", () => {
+  const document = {
+    querySelector: () => null,
+    getElementById: () => null,
+  };
+  const browser = pwaWindow();
+  const desktop = pwaWindow();
+  desktop.target.dshDesktop = { protocolVersion: 1 };
+
+  for (const { target } of [browser, desktop]) {
+    runInNewContext(MINKE_PWA_BOOTSTRAP, {
+      window: target,
+      navigator: target.navigator,
+      document,
+    });
+  }
+
+  assert.equal(browser.registrations.length, 1);
+  assert.equal(browser.registrations[0][0], MINKE_PWA_ROUTES.serviceWorker);
+  assert.deepEqual(desktop.registrations, []);
 });
 
 test("Minke service worker never caches authenticated app traffic", () => {

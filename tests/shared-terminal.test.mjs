@@ -66,7 +66,7 @@ function uiFixture() {
   ctx.reflect = { provide(name, value) { ctx[name] = value; return () => {}; } };
   load('dsh-client-ui-sidebar-terminal', {
     react: { ...React, useSyncExternalStore: (_subscribe, snapshot) => snapshot() },
-    'react/jsx-runtime': jsx, '@deepseek-ai/dsh-client-ui-primitives': {},
+    'react/jsx-runtime': jsx, '@deepseek-ai/dsh-client-ui-primitives/client': {},
   }).apply(ctx);
   return { ctx, slots };
 }

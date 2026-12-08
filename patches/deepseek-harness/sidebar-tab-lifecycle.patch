@@ -1,78 +1,68 @@
 diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 --- a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 +++ b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
-@@ -241,18 +241,23 @@
-       tab.actions.openTab(kind, { replaceTab: true });
-       tab.actions.close();
-     };
+@@ -250,9 +250,14 @@
+     }, [entries, open]);
      const visibleEntries = entries.filter((entry) => entry.kind === `files` || !unpinned.includes(guideEntryId(entry)));
 -    return renderSlotChain(`sidebar.right.tab.guide`, {}, { hookContext: useTabInfo, fallback: (0, react_jsx_runtime.jsxs)(ShippedGuide, { children: [visibleEntries.map((entry) => {
 +    const cards = visibleEntries.map((entry) => {
        const described = visibleEntries.length <= MAX_DESCRIBED_ENTRIES;
        const description = described ? entry.description?.() : void 0;
-       return (0, react_jsx_runtime.jsx)(`div`, { className: GuideBody_module_css_default.entryCell, children: renderSlot(`sidebar.right.tab.guide.entry`, { entryId: entry.id, kind: entry.kind, title: entry.title(), ...description === void 0 ? {} : { description } }, { entryKey: entry.providerId, hookContext: useTabInfo, fallback: (0, react_jsx_runtime.jsx)(EntryBox, { entry, described, shortcut: shortcuts.find((shortcut) => shortcut.id === entry.commandId), onPick: (selected) => {
-         open(selected.kind);
-       } }) }) }, JSON.stringify([entry.providerId, entry.id]));
--    }), hasEntryActions && (0, react_jsx_runtime.jsx)(GuideMoreMenu, { label: t(`tab.guide.more`), entries: entries.filter((entry) => entry.kind !== `files`).map((entry) => ({ id: guideEntryId(entry), label: entry.title(), pinned: !unpinned.includes(guideEntryId(entry)) })), onOpen: (id) => {
--      const entry = entries.find((candidate) => guideEntryId(candidate) === id);
--      if (entry !== void 0) open(entry.kind);
--    }, onPinnedChange: setPinned, renderSlot })] }) });
+       return (0, react_jsx_runtime.jsx)(`div`, { className: GuideBody_module_css_default.entryCell, children: renderSlot(`sidebar.right.tab.guide.entry`, { entryId: entry.id, kind: entry.kind, title: entry.title(), ...description === void 0 ? {} : { description } }, { entryKey: entry.providerId, hookContext: useTabInfo, fallback: (0, react_jsx_runtime.jsx)(EntryBox, { entry, described, shortcut: shortcuts.find((shortcut) => shortcut.id === entry.commandId), onPick: pickEntry }) }) }, JSON.stringify([entry.providerId, entry.id]));
+-    }), hasEntryActions && (0, react_jsx_runtime.jsx)(GuideMoreMenu, { label: t(`tab.guide.more`), entries: entries.filter((entry) => entry.kind !== `files`).map((entry) => ({ id: guideEntryId(entry), label: entry.title(), pinned: !unpinned.includes(guideEntryId(entry)) })), onOpen: openEntry, onPinnedChange: setPinned, renderSlot })] }) });
 +    });
 +    if (hasEntryActions) {
 +      const minkeIndex = visibleEntries.findIndex((entry) => entry.kind === `minke.launcher`);
-+      cards.splice(minkeIndex === -1 ? cards.length : minkeIndex, 0, (0, react_jsx_runtime.jsx)(GuideMoreMenu, { label: t(`tab.guide.more`), entries: entries.filter((entry) => entry.kind !== `files`).map((entry) => ({ id: guideEntryId(entry), label: entry.title(), pinned: !unpinned.includes(guideEntryId(entry)) })), onOpen: (id) => {
-+        const entry = entries.find((candidate) => guideEntryId(candidate) === id);
-+        if (entry !== void 0) open(entry.kind);
-+      }, onPinnedChange: setPinned, renderSlot }, `dsh-more-tools`));
++      cards.splice(minkeIndex === -1 ? cards.length : minkeIndex, 0, (0, react_jsx_runtime.jsx)(GuideMoreMenu, { label: t(`tab.guide.more`), entries: entries.filter((entry) => entry.kind !== `files`).map((entry) => ({ id: guideEntryId(entry), label: entry.title(), pinned: !unpinned.includes(guideEntryId(entry)) })), onOpen: openEntry, onPinnedChange: setPinned, renderSlot }, `dsh-more-tools`));
 +    }
 +    return renderSlotChain(`sidebar.right.tab.guide`, {}, { hookContext: useTabInfo, fallback: (0, react_jsx_runtime.jsx)(ShippedGuide, { children: cards }) });
    }
    function r(e) {
-     var t, f, n = ``;
-     if (`string` == typeof e || `number` == typeof e) n += e;
-@@ -455,13 +460,19 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+@@ -465,14 +470,17 @@
+     return { layout: stepped2.state, history: stepped2.history, minted: counter.used() };
+   }
+-  function seat(state, sessionId, next) {
+-    const existing = state.bySession[sessionId];
+-    const updated = next(existing ?? createSurface());
+-    return updated === existing ? state.bySession : { ...state.bySession, [sessionId]: updated };
+-  }
+   function stepped(surface2, step) {
+     const moved = step(surface2.history, surface2.layout);
+     return moved === void 0 ? surface2 : { ...surface2, layout: moved.state, history: moved.history };
    }
 -  function createSidebarRightStore(seed) {
 +  function createSidebarRightStore(seed, admit) {
-+    const guardedSeat = (state, sessionId, next, accepted) => seat(state, sessionId, before => {
-+      const after = next(before);
-+      if (!admit(sessionId, before.layout, after.layout)) return before;
-+      accepted?.();
-+      return after;
-+    });
++    function seat(state, sessionId, next, settled) {
++      const existing = state.bySession[sessionId];
++      const before = existing ?? createSurface();
++      const updated = next(before);
++      if (updated !== before && !admit(sessionId, before.layout, updated.layout)) return state.bySession;
++      settled?.();
++      return updated === existing ? state.bySession : { ...state.bySession, [sessionId]: updated };
++    }
      const handle = (0, _deepseek_ai_dsh_client_store.defineStore)({ init: () => ({ bySession: {} }), actions: { open: (d, sessionId) => {
--      d.bySession = seat(d, sessionId, (surface2) => surface2);
-+      d.bySession = guardedSeat(d, sessionId, (surface2) => surface2);
-     }, setExpanded: (d, sessionId, expanded) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => (0, _deepseek_ai_dsh_client_ui_dockkit.planSetExpanded)(state, expanded), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => (0, _deepseek_ai_dsh_client_ui_dockkit.planSetExpanded)(state, expanded), seed));
-     }, toggleExpanded: (d, sessionId) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => (0, _deepseek_ai_dsh_client_ui_dockkit.planSetExpanded)(state, !state.expanded), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => (0, _deepseek_ai_dsh_client_ui_dockkit.planSetExpanded)(state, !state.expanded), seed));
-     }, setMode: (d, sessionId, mode) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => (0, _deepseek_ai_dsh_client_ui_dockkit.planSetMode)(state, mode), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => (0, _deepseek_ai_dsh_client_ui_dockkit.planSetMode)(state, mode), seed));
-     }, splitPane: (d, sessionId, paneId2, settled) => {
--      d.bySession = seat(d, sessionId, (s) => {
-+      d.bySession = guardedSeat(d, sessionId, (s) => {
-         const next = advance(s, (state, mint, makeTab) => (0, _deepseek_ai_dsh_client_ui_dockkit.dockPaneIds)(state).length >= 2 || (0, _deepseek_ai_dsh_client_ui_dockkit.getPane)(state, paneId2 ?? (0, _deepseek_ai_dsh_client_ui_dockkit.activeDockPaneId)(state)).tabs.length === 0 ? [] : (0, _deepseek_ai_dsh_client_ui_dockkit.planSplitPane)(state, mint, paneId2, makeTab), seed);
-@@ -474,6 +485,8 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+       d.bySession = seat(d, sessionId, (surface2) => surface2);
+@@ -493,8 +501,10 @@
+       });
      }, openContent: (d, sessionId, intent, settled) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state, mint) => {
-+      let accepted = false;
 +      let opened;
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state, mint) => {
++      let accepted = false;
+       d.bySession = seat(d, sessionId, (s) => advance(s, (state, mint) => {
          if (intent.destination !== void 0) {
            const planned2 = planOpenIn(state, mint, intent, intent.destination);
 -          settled(planned2.tabId);
 +          opened = planned2.tabId;
            return planned2.ops;
-@@ -491,3 +504,3 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+         }
+@@ -510,5 +520,5 @@
+         if (replace !== void 0 && revealed === void 0 && replaced?.host === `float`) {
            const tab = { id: mint(`tab`), kind, contentId, title };
 -          settled(tab.id);
 +          opened = tab.id;
            return [{ type: `closeTab`, tabId: replace }, { type: `insertPane`, pane: { ...replaced, tabs: [tab.id], activeTabId: tab.id }, tabs: [tab], attach: { mode: `float`, index: state.floats.indexOf(replaced.id) } }, { type: `focusTab`, tabId: tab.id }];
-@@ -503,9 +516,10 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+         }
+@@ -522,7 +532,8 @@
+         ops.push(...planned.ops);
          if (replace !== void 0 && revealed === void 0) ops.push({ type: `closeTab`, tabId: replace });
 -        settled(planned.tabId);
 +        opened = planned.tabId;
@@ -81,56 +71,15 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 +      }, seed), () => { accepted = true; });
 +      if (accepted && opened !== void 0) settled(opened);
      }, duplicateTab: (d, sessionId, tabId2) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state, mint) => pageKind(state, tabId2) !== void 0 ? [] : (0, _deepseek_ai_dsh_client_ui_dockkit.planDuplicateTab)(state, mint, tabId2).ops, seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state, mint) => pageKind(state, tabId2) !== void 0 ? [] : (0, _deepseek_ai_dsh_client_ui_dockkit.planDuplicateTab)(state, mint, tabId2).ops, seed));
-     }, closeTab: (d, sessionId, tabId2) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => {
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => {
-         if (!canCloseTab(s, tabId2)) return [];
-@@ -515,9 +529,9 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
-     }, focusTab: (d, sessionId, tabId2) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => planFocusTab(state, tabId2), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => planFocusTab(state, tabId2), seed));
-     }, focusPane: (d, sessionId, paneId2) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => planFocusPane(state, paneId2), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => planFocusPane(state, paneId2), seed));
-     }, placeTab: (d, sessionId, tabId2, toPaneId, index) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => arriving(state, tabId2, toPaneId, () => (0, _deepseek_ai_dsh_client_ui_dockkit.planPlaceTab)(state, tabId2, toPaneId, index)), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => arriving(state, tabId2, toPaneId, () => (0, _deepseek_ai_dsh_client_ui_dockkit.planPlaceTab)(state, tabId2, toPaneId, index)), seed));
-     }, dropTab: (d, sessionId, tabId2, paneId2, zone) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state, mint, makeTab) => {
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state, mint, makeTab) => {
-         if (zone === `top` || zone === `bottom`) return [];
-@@ -528,5 +542,5 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
-     }, floatTab: (d, sessionId, tabId2, rect) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state, mint) => (0, _deepseek_ai_dsh_client_ui_dockkit.planFloatTab)(state, mint, tabId2, rect).ops, seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state, mint) => (0, _deepseek_ai_dsh_client_ui_dockkit.planFloatTab)(state, mint, tabId2, rect).ops, seed));
-     }, unfloatPane: (d, sessionId, paneId2) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, (state) => {
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, (state) => {
-         const floated = (0, _deepseek_ai_dsh_client_ui_dockkit.getPane)(state, paneId2).tabs[0];
-@@ -537,11 +551,11 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
-     }, moveFloat: (d, sessionId, paneId2, x, y) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, () => [{ type: `moveFloat`, paneId: paneId2, x, y }], seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, () => [{ type: `moveFloat`, paneId: paneId2, x, y }], seed));
-     }, resizeFloat: (d, sessionId, paneId2, rect) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, () => [{ type: `resizeFloat`, paneId: paneId2, rect }], seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, () => [{ type: `resizeFloat`, paneId: paneId2, rect }], seed));
-     }, resizeSplit: (d, sessionId, splitId2, sizes) => {
--      d.bySession = seat(d, sessionId, (s) => advance(s, () => (0, _deepseek_ai_dsh_client_ui_dockkit.planResizeSplit)(splitId2, sizes, 0.2), seed));
-+      d.bySession = guardedSeat(d, sessionId, (s) => advance(s, () => (0, _deepseek_ai_dsh_client_ui_dockkit.planResizeSplit)(splitId2, sizes, 0.2), seed));
-     }, undo: (d, sessionId) => {
--      d.bySession = seat(d, sessionId, (s) => stepped(s, _deepseek_ai_dsh_client_ui_dockkit.stepBack));
-+      d.bySession = guardedSeat(d, sessionId, (s) => stepped(s, _deepseek_ai_dsh_client_ui_dockkit.stepBack));
-     }, redo: (d, sessionId) => {
--      d.bySession = seat(d, sessionId, (s) => stepped(s, _deepseek_ai_dsh_client_ui_dockkit.stepForward));
-+      d.bySession = guardedSeat(d, sessionId, (s) => stepped(s, _deepseek_ai_dsh_client_ui_dockkit.stepForward));
-     } } });
-@@ -980,2 +994,3 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+       d.bySession = seat(d, sessionId, (s) => advance(s, (state, mint) => pageKind(state, tabId2) !== void 0 ? [] : (0, _deepseek_ai_dsh_client_ui_dockkit_client.planDuplicateTab)(state, mint, tabId2).ops, seed));
+@@ -1008,4 +1019,5 @@
+         inventory.update(sessionId, Object.values(surface2?.layout.tabs ?? {}));
          if (surface2 !== void 0) controller.tabDomain.sync(sessionId, surface2.layout);
 +        controller.notifyMinkeTabs();
        };
-@@ -998,2 +1013,83 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+       const adoption = { store, unsubscribe: store.subscribe(sync) };
+@@ -1026,4 +1038,85 @@
+     adopted;
      rooms;
 +    // Minke's pinned extension seam. DSH remains the only layout writer;
 +    // Minke owns content instances and approves their removal before commit.
@@ -166,7 +115,7 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 +                surfaces: [...this.adopted].flatMap(([sessionId]) => {
 +                    const state = surface(sessionId);
 +                    if (!state) return [];
-+                    const pane = _deepseek_ai_dsh_client_ui_dockkit.getPane(state, state.activePaneId);
++                    const pane = _deepseek_ai_dsh_client_ui_dockkit_client.getPane(state, state.activePaneId);
 +                    const ids = Object.values(state.nodes).flatMap(node => node.kind === "pane" ? node.tabs : []);
 +                    return [{ sessionId, expanded: state.expanded, activeId: pane.activeTabId, tabs: ids.map(id => state.tabs[id]) }];
 +                })
@@ -177,7 +126,7 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 +                }
 +                const actions = requireActions(sessionId);
 +                const before = surface(sessionId);
-+                const activeId = before && _deepseek_ai_dsh_client_ui_dockkit.getPane(before, before.activePaneId).activeTabId;
++                const activeId = before && _deepseek_ai_dsh_client_ui_dockkit_client.getPane(before, before.activePaneId).activeTabId;
 +                actions.openContent(sessionId, tab, id => this.tabDomain.navigate(sessionId, id, { address: tab.contentId, params: undefined }));
 +                if (!activate) {
 +                    if (activeId && surface(sessionId)?.tabs[activeId]) actions.focusTab(sessionId, activeId);
@@ -188,12 +137,12 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 +                const actions = requireActions(sessionId);
 +                if (!surface(sessionId)?.tabs[tabId]) return;
 +                actions.focusTab(sessionId, tabId);
-+                if (_deepseek_ai_dsh_client_ui_dockkit.findTabPane(surface(sessionId), tabId).host === "dock") actions.setExpanded(sessionId, true);
++                if (_deepseek_ai_dsh_client_ui_dockkit_client.findTabPane(surface(sessionId), tabId).host === "dock") actions.setExpanded(sessionId, true);
 +            },
 +            place: (sessionId, tabId, targetId, edge) => {
 +                const state = surface(sessionId);
 +                if (!state?.tabs[tabId] || !state.tabs[targetId]) return;
-+                const pane = _deepseek_ai_dsh_client_ui_dockkit.findTabPane(state, targetId);
++                const pane = _deepseek_ai_dsh_client_ui_dockkit_client.findTabPane(state, targetId);
 +                if (pane.host !== "dock") return;
 +                requireActions(sessionId).placeTab(sessionId, tabId, pane.id, pane.tabs.indexOf(targetId) + (edge === "after" ? 1 : 0));
 +            },
@@ -214,8 +163,11 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-right/lib/client.js
 +    }
 +
      closeHandlers = /* @__PURE__ */ new Map();
-@@ -2755,3 +2851,3 @@ window.__ModuleLoader__.load({ id: `@deepseek-ai/dsh-client-ui-sidebar-right`, f
+     flashes;
+@@ -2788,5 +2881,5 @@
+     if (typeof document !== `undefined`) ctx.effect(() => observeSidebarFocus(document), `ui-sidebar-right: focus`);
      ctx.effect(() => {
 -      const handle = createSidebarRightStore(() => defaultSeed(tabs));
 +      const handle = createSidebarRightStore(() => defaultSeed(tabs), (sessionId, before, after) => controller.admitMinkeTabs(sessionId, before, after));
        const adoptions = /* @__PURE__ */ new Map();
+       const store = { ...handle, create: (scopeKey) => {

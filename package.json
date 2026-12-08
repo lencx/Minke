@@ -14,7 +14,7 @@
     "url": "https://github.com/lencx/Minke/issues"
   },
   "private": true,
-  "version": "0.10.0",
+  "version": "0.11.0",
   "packageManager": "pnpm@11.28.5",
   "main": ".vite/build/main.js",
   "scripts": {
@@ -73,11 +73,11 @@
     "ws": "8.21.3"
   },
   "devDependencies": {
-    "@deepseek-ai/cordis": "4.1.0",
-    "@deepseek-ai/dsh-client-shortcuts": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-settings-general": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-client-ui-sidebar-browser": "0.2.2-rc.5",
-    "@deepseek-ai/dsh-typert-protocol": "0.2.2-rc.5",
+    "@deepseek-ai/cordis": "4.2.0-alpha.3",
+    "@deepseek-ai/dsh-client-shortcuts": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-client-ui-settings-general": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-client-ui-sidebar-browser": "0.2.3-alpha.4",
+    "@deepseek-ai/dsh-typert-protocol": "0.2.3-alpha.4",
     "@electron-forge/cli": "7.11.2",
     "@electron-forge/core": "7.11.2",
     "@electron-forge/maker-deb": "7.11.2",
@@ -95,7 +95,7 @@
     "@types/react-dom": "19.2.4",
     "@types/ws": "8.18.1",
     "acorn": "8.18.0",
-    "electron": "43.4.0",
+    "electron": "44.11.5",
     "electron-winstaller": "5.4.4",
     "esbuild": "0.28.2",
     "js-yaml": "4.3.1",
@@ -103,6 +103,6 @@
     "vite": "8.2.1"
   },
   "engines": {
-    "node": ">=24"
+    "node": "^24.22.3 || >=26.13.1"
   }
 }

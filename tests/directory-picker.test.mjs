@@ -3,6 +3,8 @@ import test from "node:test";
 import { DIRECTORY_PICK_CHANNEL } from "@minke/desktop/directory-picker-contract.ts";
 import { bindDirectoryPickerIpc } from "@minke/desktop/main/directory-picker.ts";
 import { apply as applyNativeDirectoryPicker } from "@vendor/deepseek-harness/packages/client/ui-directory-picker-native/src/client/index.ts";
+import { apply as applyAutoDirectoryPicker } from "@vendor/deepseek-harness/packages/host/directory-picker-auto/src/client/index.ts";
+import { DIRECTORY_PICKER_BACKEND_KEY } from "@vendor/deepseek-harness/packages/host/directory-picker-auto/src/advertisement.ts";
 
 function deferred() {
   let resolve;
@@ -166,20 +168,24 @@ test("disposing unregisters once, cancels settlement and rejects stale calls", a
 });
 
 test("pinned DSH uses the desktop bridge locally and keeps the Host fallback without it", async () => {
-  const previous = Object.getOwnPropertyDescriptor(globalThis, "__DSH_DIRECTORY_PICKER__");
+  const previous = new Map(["__DSH_DIRECTORY_PICKER__", DIRECTORY_PICKER_BACKEND_KEY]
+    .map(key => [key, Object.getOwnPropertyDescriptor(globalThis, key)]));
   try {
+    globalThis[DIRECTORY_PICKER_BACKEND_KEY] = { kind: "native" };
     for (const desktop of [true, false]) {
       let localPicks = 0;
       let hostPicks = 0;
       const entries = [];
+      const factories = new Map();
       if (desktop) globalThis.__DSH_DIRECTORY_PICKER__ = { pick: async () => { localPicks++; return "/local"; } };
       else delete globalThis.__DSH_DIRECTORY_PICKER__;
-      applyNativeDirectoryPicker({
+      const context = {
         uiWorkspace: { pickDirectory: async () => { hostPicks++; return "/host"; } },
         remoteAccess: {
           whenAccess(capability, activate) {
             assert.equal(capability, "directoryPicker/pick");
-            activate();
+            const registration = activate();
+            if (registration?.next !== undefined) for (const _ of registration) { /* activate registrations */ }
           },
         },
         slots: {
@@ -188,17 +194,24 @@ test("pinned DSH uses the desktop bridge locally and keeps the Host fallback wit
             if (effect?.next !== undefined) for (const _ of effect) { /* activate registrations */ }
           },
           register(entry) { entries.push(entry); },
+          registerFactory(entry) { factories.set(entry.name, entry); },
         },
-      });
+      };
+      applyNativeDirectoryPicker(context);
+      applyAutoDirectoryPicker(context);
       assert.deepEqual(entries.map(entry => entry.name), [
         "conversation.hero.workspace.directoryFlow", "sidebar.workspaces.directoryFlow", "workspace.picker.directoryFlow",
       ]);
-      for (const entry of entries) assert.equal(await entry.inject().pick(), desktop ? "/local" : "/host");
-      assert.equal(localPicks, desktop ? 3 : 0);
-      assert.equal(hostPicks, desktop ? 0 : 3);
+      const { surface } = factories.get("directory.browser").inject();
+      assert.equal(surface, "directory.browser.native");
+      assert.equal(await factories.get(surface).inject().pick(), desktop ? "/local" : "/host");
+      assert.equal(localPicks, desktop ? 1 : 0);
+      assert.equal(hostPicks, desktop ? 0 : 1);
     }
   } finally {
-    if (previous === undefined) delete globalThis.__DSH_DIRECTORY_PICKER__;
-    else Object.defineProperty(globalThis, "__DSH_DIRECTORY_PICKER__", previous);
+    for (const [key, descriptor] of previous) {
+      if (descriptor === undefined) delete globalThis[key];
+      else Object.defineProperty(globalThis, key, descriptor);
+    }
   }
 });

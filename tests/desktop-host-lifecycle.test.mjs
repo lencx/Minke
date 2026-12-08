@@ -1,9 +1,8 @@
 import assert from "node:assert/strict";
 import { EventEmitter } from "node:events";
 import test from "node:test";
-import { inspectDesktopTasks, runDesktopHost } from "../scripts/harness/desktop-host.mjs";
+import { runDesktopHost } from "../scripts/harness/desktop-host.mjs";
 import { HarnessHostChannel } from "@minke/desktop/main/harness-host-channel.ts";
-import { installDesktopQuitInspection } from "../vendor/deepseek-harness/apps/desktop-host/src/quit-inspection.ts";
 
 const flush = () => new Promise(resolve => setImmediate(resolve));
 function context({ agents = [], jobs = [], schedule = false } = {}) {
@@ -29,35 +28,37 @@ function channel() {
 }
 
 test("quit inspection counts agents, both inboxes, global jobs and armed reminders", async () => {
+  async function inspect(ctx) {
+    const pipe = channel();
+    await runDesktopHost(async () => ({ ctx, shutdown: { async shutdown() {} } }), pipe);
+    try {
+      pipe.emit("message", { type: "quit-inspection", requestId: 7 });
+      await flush();
+      const { type, requestId, ...inspection } = pipe.sent.at(-1);
+      assert.deepEqual({ type, requestId }, { type: "quit-inspection", requestId: 7 });
+      return inspection;
+    } finally {
+      pipe.disconnect();
+    }
+  }
   const agent = { id: "a", status: "idle", inbox: { nextTurn: [], nextStep: [] } };
-  assert.deepEqual(await inspectDesktopTasks(context()), { activeTasks: false, scheduledTasks: false });
+  assert.deepEqual(await inspect(context()), { activeTasks: false, scheduledTasks: false });
   for (const changed of [
     { ...agent, status: "running" },
     { ...agent, inbox: { nextTurn: ["queued"], nextStep: [] } },
     { ...agent, inbox: { nextTurn: [], nextStep: ["queued"] } },
-  ]) assert.equal((await inspectDesktopTasks(context({ agents: [changed] }))).activeTasks, true);
+  ]) assert.equal((await inspect(context({ agents: [changed] }))).activeTasks, true);
   for (const status of ["running", "stopping"]) {
-    assert.equal((await inspectDesktopTasks(context({ jobs: [{ status }] }))).activeTasks, true);
+    assert.equal((await inspect(context({ jobs: [{ status }] }))).activeTasks, true);
   }
-  assert.equal((await inspectDesktopTasks(context({ jobs: [{ status: "completed" }] }))).activeTasks, false);
-  assert.deepEqual(await inspectDesktopTasks(context({ agents: [agent], schedule: true })), {
+  assert.equal((await inspect(context({ jobs: [{ status: "completed" }] }))).activeTasks, false);
+  assert.deepEqual(await inspect(context({ agents: [agent], schedule: true })), {
     activeTasks: false, scheduledTasks: true,
   });
-  await assert.rejects(inspectDesktopTasks({ get: () => undefined }), /unavailable/u);
-});
-
-test("Minke task inspection agrees with the pinned DSH Desktop implementation", async () => {
-  const agent = { id: "a", status: "idle", inbox: { nextTurn: [], nextStep: [] } };
-  for (const options of [
-    {}, { agents: [agent] }, { agents: [agent], schedule: true },
-    { agents: [{ ...agent, status: "running" }] },
-    { agents: [{ ...agent, inbox: { nextTurn: [1], nextStep: [] } }] },
-    { agents: [{ ...agent, inbox: { nextTurn: [], nextStep: [1] } }] },
-    { jobs: [{ status: "stopping" }] }, { jobs: [{ status: "completed" }] },
-  ]) {
-    const ctx = context(options);
-    assert.deepEqual(await inspectDesktopTasks(ctx), await installDesktopQuitInspection(ctx)());
-  }
+  const unavailable = await inspect({ ...context(), get: () => undefined });
+  assert.equal(unavailable.activeTasks, true);
+  assert.equal(unavailable.scheduledTasks, false);
+  assert.match(unavailable.error, /unavailable/u);
 });
 
 test("Host reports ready after boot and acknowledges shutdown only after disposal", async () => {

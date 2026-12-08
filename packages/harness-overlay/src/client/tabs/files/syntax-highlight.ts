@@ -8,8 +8,9 @@ import type {
   LanguageRegistration,
   ThemedToken,
 } from "shiki/types";
-import type {
-  FileManagerCodeTheme,
+import {
+  FILES_SYNTAX_HIGHLIGHT_MAX_CHARACTERS as SYNTAX_HIGHLIGHT_MAX_CHARACTERS,
+  type FileManagerCodeTheme,
 } from "@minke/harness-overlay/tabs/files-contract.ts";
 import {
   codeThemePalette,
@@ -17,7 +18,7 @@ import {
   type ShikiCodeTheme,
 } from "./code-themes.ts";
 
-export const SYNTAX_HIGHLIGHT_MAX_CHARACTERS = 256 * 1_024;
+export { SYNTAX_HIGHLIGHT_MAX_CHARACTERS };
 const SYNTAX_HIGHLIGHT_MAX_LINE_CHARACTERS = 4 * 1_024;
 
 type LanguageModule = {

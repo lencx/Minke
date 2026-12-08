@@ -35,7 +35,6 @@ function aboutBundle() {
   const source = `
     import React from "react";
     import { createRoot } from "react-dom/client";
-    import { __$dsh_client_module_manifest as primitives } from "./vendor/deepseek-harness/packages/client/ui-primitives/lib/index.js";
     import { AboutDialog } from "./packages/harness-overlay/src/client/about/view.tsx";
     import { en } from "./packages/harness-overlay/src/client/about/locales.ts";
     import { installIconButtonStyles } from "./packages/harness-overlay/src/client/shared/icon-button.ts";
@@ -43,14 +42,9 @@ function aboutBundle() {
     import sidebarStyles from "./vendor/deepseek-harness/packages/client/ui-sidebar/src/client/SidebarRoot.module.css";
 
     const style = document.createElement("style");
-    style.textContent = aboutStyles;
+    style.textContent = aboutStyles + '[data-slot], [data-slot-item] { display: contents; }';
     document.head.append(style);
     installIconButtonStyles();
-
-    // Exercise the shipped Button styles arriving after Minke's overlay.
-    const nativeButtonStyle = document.createElement("style");
-    nativeButtonStyle.textContent = primitives.meta().stylesheets["src/Button.module.css"].text();
-    document.head.append(nativeButtonStyle);
 
     const t = (key, params) =>
       en[key].replace(/\\{(\\w+)\\}/gu, (match, name) =>
@@ -66,20 +60,22 @@ function aboutBundle() {
       <div id="sidebar-footer" className={sidebarStyles.footArea}>
         <div className={sidebarStyles.footerActions}>
           <div data-slot="sidebar.footer.action">
-            <AboutDialog
-              openUpdates={openUpdates}
-              iconUrl="data:image/gif;base64,R0lGODlhAQABAAAAACw="
-              info={{
-                available: true,
-                productName: "Minke",
-                version: "0.2.0",
-                platform: "darwin",
-                arch: "arm64",
-              }}
-              openExternal={() => {}}
-              t={t}
-              wide={true}
-            />
+            <div data-slot-item="">
+              <AboutDialog
+                openUpdates={openUpdates}
+                iconUrl="data:image/gif;base64,R0lGODlhAQABAAAAACw="
+                info={{
+                  available: true,
+                  productName: "Minke",
+                  version: "0.2.0",
+                  platform: "darwin",
+                  arch: "arm64",
+                }}
+                openExternal={() => {}}
+                t={t}
+                wide={true}
+              />
+            </div>
           </div>
         </div>
         <div className={sidebarStyles.settingsArea}>
@@ -94,6 +90,10 @@ function aboutBundle() {
     alias: {
       react: join(projectRoot, 'node_modules', 'react'),
       'react-dom': join(projectRoot, 'node_modules', 'react-dom'),
+      '@deepseek-ai/dsh-client-ui-primitives/client': join(
+        projectRoot,
+        'vendor', 'deepseek-harness', 'packages', 'client', 'ui-primitives', 'src', 'client', 'index.ts',
+      ),
       '@minke/harness-overlay': join(
         projectRoot,
         'packages',
@@ -120,7 +120,8 @@ function aboutBundle() {
   });
   const css = result.outputFiles.find(file => file.path.endsWith('.css')).text;
   const script = result.outputFiles.find(file => file.path.endsWith('.js')).text;
-  return `const nativeStyle = document.createElement('style'); nativeStyle.textContent = ${JSON.stringify(css)}; document.head.append(nativeStyle);\n${script}`
+  // Exercise native Button styles arriving after Minke's overlay.
+  return `${script}\nconst nativeStyle = document.createElement('style'); nativeStyle.textContent = ${JSON.stringify(css)}; document.head.append(nativeStyle);`
     .replaceAll('</script>', '<\\/script>');
 }
 

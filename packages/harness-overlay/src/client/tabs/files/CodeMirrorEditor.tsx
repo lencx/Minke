@@ -23,10 +23,8 @@ import {
 import {
   unifiedMergeView,
 } from "@codemirror/merge";
-import {
-  highlightFileCode,
-  type HighlightedFileCode,
-} from "./syntax-highlight.ts";
+import { loadSyntaxHighlighter } from "./client-chunks.ts";
+import type { HighlightedFileCode } from "./syntax-highlight.ts";
 import {
   shikiDecorationRanges,
 } from "./shiki-decorations.ts";
@@ -92,18 +90,23 @@ export function CodeMirrorEditor(props: {
   const onChangeRef = useRef(props.onChange);
   const onSaveRef = useRef(props.onSave);
   const codeThemeRef = useRef(props.codeTheme);
+  const activeRef = useRef(props.active);
   const scheduleHighlightRef = useRef<
-    ((delay: number) => void) | undefined
+    ((delay: number, refresh?: boolean) => void) | undefined
   >(undefined);
   onChangeRef.current = props.onChange;
   onSaveRef.current = props.onSave;
   codeThemeRef.current = props.codeTheme;
+  activeRef.current = props.active;
 
   useLayoutEffect(() => {
     const host = hostRef.current;
     if (host === null) return;
     let disposed = false;
     let highlightGeneration = 0;
+    let appliedHighlight = 0;
+    let highlighting = false;
+    let queuedHighlight: number | undefined;
     let highlightTimer:
       | ReturnType<typeof setTimeout>
       | undefined;
@@ -112,30 +115,38 @@ export function CodeMirrorEditor(props: {
     const highlight = async (
       generation: number,
     ): Promise<void> => {
-      const content = view.state.doc.toString();
-      const highlighted = await highlightFileCode(
-        props.path,
-        content,
-        codeThemeRef.current,
-      );
-      if (
-        disposed ||
-        generation !== highlightGeneration ||
-        view.state.doc.toString() !== content
-      ) {
+      if (disposed || !activeRef.current || generation !== highlightGeneration) return;
+      if (highlighting) {
+        queuedHighlight = generation;
         return;
       }
-      view.dispatch({
-        effects: setShikiDecorations.of(
-          highlightedDecorations(
-            highlighted,
-            view.state.doc.length,
-          ),
-        ),
-      });
+      highlighting = true;
+      try {
+        const engine = await loadSyntaxHighlighter().catch(() => undefined);
+        if (disposed || !activeRef.current || generation !== highlightGeneration || engine === undefined) return;
+        const document = view.state.doc;
+        const highlighted = await engine.highlightFileCode(
+          props.path,
+          document.toString(),
+          codeThemeRef.current,
+        ).catch(() => undefined);
+        if (
+          disposed || !activeRef.current || generation !== highlightGeneration || view.state.doc !== document
+        ) return;
+        view.dispatch({
+          effects: setShikiDecorations.of(highlightedDecorations(highlighted, view.state.doc.length)),
+        });
+        appliedHighlight = generation;
+      } finally {
+        highlighting = false;
+        const next = queuedHighlight;
+        queuedHighlight = undefined;
+        if (next !== undefined && next !== appliedHighlight) void highlight(next);
+      }
     };
-    const scheduleHighlight = (delay: number): void => {
-      const generation = ++highlightGeneration;
+    const scheduleHighlight = (delay: number, refresh = true): void => {
+      const generation = refresh ? ++highlightGeneration : highlightGeneration;
+      if (generation === appliedHighlight) return;
       if (highlightTimer !== undefined) {
         clearTimeout(highlightTimer);
       }
@@ -243,6 +254,7 @@ export function CodeMirrorEditor(props: {
   useEffect(() => {
     if (props.active) {
       viewRef.current?.requestMeasure();
+      scheduleHighlightRef.current?.(0, false);
     }
   }, [props.active]);
 

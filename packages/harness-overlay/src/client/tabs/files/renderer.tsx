@@ -17,6 +17,7 @@ import type {
 } from "./code-theme-runtime.ts";
 import {
   BackIcon,
+  FileIconProvider,
   FilesIcon,
   ForwardIcon,
   ListModeIcon,
@@ -182,14 +183,15 @@ export function createFilesTabRenderer(
     renderView: (tab, active) =>
       isFilesTab(tab)
         ? (
-          <FileManagerView
-            key={tab.id}
-            tab={tab}
-            active={active}
-            controller={controller}
-            codeThemes={codeThemes}
-            t={t}
-          />
+          <FileIconProvider key={tab.id} active={active}>
+            <FileManagerView
+              tab={tab}
+              active={active}
+              controller={controller}
+              codeThemes={codeThemes}
+              t={t}
+            />
+          </FileIconProvider>
         )
         : null,
   };

@@ -7,7 +7,7 @@ import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import * as ReactDOM from "react-dom";
 import { Context } from "@deepseek-ai/cordis";
-import * as dockkit from "../vendor/deepseek-harness/packages/client/ui-dockkit/lib/index.js";
+import * as dockkit from "../vendor/deepseek-harness/packages/client/ui-dockkit/src/client/index.ts";
 import * as store from "../vendor/deepseek-harness/packages/client/store/lib/index.js";
 import * as zod from "../vendor/deepseek-harness/node_modules/zod/index.js";
 import { applyHarnessRuntimePatches, resolveHarnessRuntimePatches, verifyHarnessRuntimePatchesApplied } from "../scripts/harness/runtime-patches.mjs";
@@ -43,9 +43,9 @@ async function boot(source = patched, savedStates = new Map()) {
   const dependencies = {
     react: React, "react/jsx-runtime": jsx, "react-dom": ReactDOM,
     zod,
-    "@deepseek-ai/dsh-client-ui-dockkit": dockkit,
+    "@deepseek-ai/dsh-client-ui-dockkit/client": dockkit,
     "@deepseek-ai/dsh-client-store": store,
-    "@deepseek-ai/dsh-client-ui-primitives": {},
+    "@deepseek-ai/dsh-client-ui-primitives/client": {},
   };
   new Function("window", "document", "MutationObserver", "Element", source)({ __ModuleLoader__: { load({ factory }) {
     plugin = factory(name => {
@@ -71,6 +71,7 @@ async function boot(source = patched, savedStates = new Map()) {
   ctx.provide("resources", new ResourceRegistry(ctx));
   ctx.provide("sessions", { retain: () => ({ ready: Promise.resolve(), release() {} }) });
   ctx.provide("uiSession", { adapter: { current } });
+  ctx.provide("uiResponsive", {});
   ctx.provide("shortcuts", { register: () => () => {}, closeWindow: async () => {} });
   const fiber = ctx.plugin(plugin);
   await fiber.await();
@@ -93,7 +94,10 @@ async function boot(source = patched, savedStates = new Map()) {
   return { ctx, instances, mount, async dispose() { await fiber.dispose(); dom.window.close(); } };
 }
 
-async function workspace(t, { beforeClose = () => true, source = patched, activate, inactive = false, host = { showPanel() {}, hidePanel() {} } } = {}) {
+async function workspace(t, {
+  beforeClose = () => true, source = patched, activate, inactive = false,
+  host = { showPanel() {}, hidePanel() {} }, onSnapshotRead,
+} = {}) {
   const harness = await boot(source);
   const runtime = new TabsRuntime(host);
   const renderers = new TabRendererRegistry();
@@ -104,7 +108,21 @@ async function workspace(t, { beforeClose = () => true, source = patched, activa
   harness.ctx.sidebarRightTabs.register({ id: "spec/text", kind: "text", patterns: ["dsh-resource://file/**"], title: () => "Native preview" });
   const releaseResources = harness.ctx.resources.register(minkeTabResourceProvider(runtime));
   const native = new NativeTabsRuntime(runtime, renderers, activate);
-  const release = native.connect(harness.ctx.sidebarRight);
+  const sidebar = harness.ctx.sidebarRight;
+  const release = native.connect(onSnapshotRead === undefined ? sidebar : {
+    mounted: sidebar.mounted,
+    openTab: (...args) => sidebar.openTab(...args),
+    connectMinkeTabs(owner) {
+      const connection = sidebar.connectMinkeTabs(owner);
+      return {
+        ...connection,
+        read() {
+          onSnapshotRead();
+          return connection.read();
+        },
+      };
+    },
+  });
   t.after(async () => { release(); releaseResources(); await harness.dispose(); });
   const instance = inactive ? undefined : harness.mount("session-a");
   await tick();
@@ -112,6 +130,25 @@ async function workspace(t, { beforeClose = () => true, source = patched, activa
   const record = (id, sessionId) => Object.values(surface(sessionId).tabs).find(tab => tab.contentId === nativeContentId(id));
   return { ...harness, runtime, native, instance, surface, record, release };
 }
+
+test("projecting a native tab reorder reads the adopted layouts once", async t => {
+  let snapshotReads = 0;
+  const w = await workspace(t, { onSnapshotRead: () => { snapshotReads += 1; } });
+  const first = w.runtime.open({ kind: "web", key: "first", title: "First", payload: {} });
+  const second = w.runtime.open({ kind: "web", key: "second", title: "Second", payload: {} });
+  const sessionId = "session-b";
+  const instance = w.mount(sessionId);
+  await tick();
+
+  const { id } = w.record(second, sessionId);
+  const paneId = w.surface(sessionId).activePaneId;
+  snapshotReads = 0;
+  instance.actions.placeTab(sessionId, id, paneId, 0);
+  await tick();
+
+  assert.deepEqual(w.runtime.getSnapshot().tabs.map(tab => tab.id), [second, first]);
+  assert.equal(snapshotReads, 1);
+});
 
 test("connected native Sidebar queues Terminal and Start while outside the Conversation", async t => {
   let activations = 0;
@@ -392,7 +429,9 @@ test("native close, replacement and undo respect an unsaved draft veto", async t
 });
 
 test("draft protection test detects a disabled native admission check", async t => {
-  const source = patched.replace("if (!admit(sessionId, before.layout, after.layout)) return before;", "if (false) return before;");
+  const guard = "if (updated !== before && !admit(sessionId, before.layout, updated.layout)) return state.bySession;";
+  const source = patched.replace(guard, "");
+  assert.notEqual(source, patched, "the fixture must remove the guard");
   const w = await workspace(t, { source, beforeClose: () => false });
   const id = w.runtime.open({ kind: "files", key: "draft", title: "Draft", payload: {} });
   w.instance.actions.closeTab("session-a", w.record(id).id);

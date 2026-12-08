@@ -2,7 +2,7 @@
 
 import { build as esbuild, version as esbuildVersion } from "esbuild";
 import { mkdir, readFile, rm } from "node:fs/promises";
-import { dirname, join, resolve } from "node:path";
+import { basename, dirname, join, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 import { recordProductBuild, reusableProductBuild } from "./product-build-cache.mjs";
 
@@ -44,7 +44,7 @@ const weixinOutputRoot = join(weixinPackageRoot, "lib");
 const telegramOutputRoot = join(telegramPackageRoot, "lib");
 const discordOutputRoot = join(discordPackageRoot, "lib");
 const tsconfigPath = join(projectRoot, "tsconfig.json");
-const clientPlatformModules = ["react", "react-dom", "react/jsx-runtime", "@deepseek-ai/dsh-client-ui-primitives"];
+const clientPlatformModules = ["react", "react-dom", "react/jsx-runtime", "@deepseek-ai/dsh-client-ui-primitives/client"];
 const cachePath = join(projectRoot, "node_modules", ".cache", "minke", "product-build.json");
 const outputPaths = [overlayOutputRoot, modelRuntimeOutputRoot, imGatewayOutputRoot,
   weixinOutputRoot, telegramOutputRoot, discordOutputRoot];
@@ -293,6 +293,85 @@ await Promise.all([
   }),
 ]);
 
+async function buildOverlayClient(entry, chunk, definitions = {}) {
+  const file = chunk ?? "client.js";
+  const registration = `id: ${JSON.stringify(overlayPackageId)}` +
+    (chunk === undefined ? "" : `, chunk: ${JSON.stringify(chunk)}`);
+  await build({
+    entryPoints: [join(overlayPackageRoot, "src", "client", entry)],
+    outfile: join(overlayOutputRoot, file),
+    bundle: true,
+    minify: (process.env.NODE_ENV ?? "production") === "production",
+    format: "cjs",
+    platform: "browser",
+    target: "chrome120",
+    tsconfig: tsconfigPath,
+    // Bundle RemoteError and its base directly from source. The protocol's
+    // full Host entry needs Cordis and generated output.
+    alias: {
+      "@deepseek-ai/dsh-typert-protocol":
+        "@deepseek-ai/dsh-typert-protocol/src/remote-error.ts",
+      "@deepseek-ai/dsh-error": join(projectRoot, "vendor/deepseek-harness/packages/util/error/src/index.ts"),
+    },
+    // Consume the shell's existing components and CSS instead of bundling a
+    // second copy of the native controls into the overlay.
+    external: clientPlatformModules,
+    loader: {
+      ".css": "text",
+      ".png": "dataurl",
+    },
+    define: {
+      ...definitions,
+      __MINKE_DSH_CLIENT_CHUNKS__: "true",
+      "process.env.NODE_ENV": JSON.stringify(
+        process.env.NODE_ENV ?? "production",
+      ),
+    },
+    banner: {
+      js: `window.__ModuleLoader__.load({ ${registration}, factory: (require) => { var module = { exports: {} }; var exports = module.exports;`,
+    },
+    footer: {
+      js: "return module.exports; } });",
+    },
+    sourcemap: true,
+  });
+
+  const clientBundle = await readFile(join(overlayOutputRoot, file), "utf8");
+  if (!clientBundle.startsWith("window.__ModuleLoader__.load(")) {
+    throw new Error(`Minke overlay ${file} is missing its Harness loader wrapper`);
+  }
+  if ([...clientBundle.matchAll(/require\(["'](@deepseek-ai\/[^"']+)["']\)/gu)]
+    .some(([, specifier]) => !clientPlatformModules.includes(specifier))) {
+    throw new Error(`Minke overlay ${file} leaked a non-platform Harness value import`);
+  }
+}
+
+const syntaxOutputRoot = join(overlayOutputRoot, "syntax");
+const filesClientRoot = join(overlayPackageRoot, "src", "client", "tabs", "files");
+await rm(syntaxOutputRoot, { recursive: true, force: true });
+const syntaxBuild = await build({
+  entryPoints: {
+    "syntax-engine": join(filesClientRoot, "syntax-highlight.ts"),
+    "syntax-worker": join(filesClientRoot, "syntax-worker.ts"),
+  },
+  outdir: syntaxOutputRoot,
+  entryNames: "[name]-[hash]",
+  chunkNames: "chunk-[hash]",
+  bundle: true,
+  splitting: true,
+  format: "esm",
+  platform: "browser",
+  target: "chrome120",
+  tsconfig: tsconfigPath,
+  minify: buildEnvironment.nodeEnv === "production",
+});
+const syntaxFiles = Object.keys(syntaxBuild.metafile.outputs).map(path => basename(path));
+const syntaxEngine = syntaxFiles.find(name => name.startsWith("syntax-engine-"));
+const syntaxWorker = syntaxFiles.find(name => name.startsWith("syntax-worker-"));
+if (syntaxEngine === undefined || syntaxWorker === undefined) {
+  throw new Error("Minke Files syntax build did not emit both entry points");
+}
+
 await Promise.all([
   build({
     entryPoints: [join(overlayPackageRoot, "src", "index.ts")],
@@ -323,63 +402,13 @@ await Promise.all([
     tsconfig: tsconfigPath,
     sourcemap: true,
   }),
-  build({
-    entryPoints: [
-      join(overlayPackageRoot, "src", "client", "index.tsx"),
-    ],
-    outfile: join(overlayOutputRoot, "client.js"),
-    bundle: true,
-    minify: (process.env.NODE_ENV ?? "production") === "production",
-    format: "cjs",
-    platform: "browser",
-    target: "chrome120",
-    tsconfig: tsconfigPath,
-    // Bundle RemoteError and its base directly from source. The protocol's
-    // full Host entry needs Cordis and generated output.
-    alias: {
-      "@deepseek-ai/dsh-typert-protocol":
-        "@deepseek-ai/dsh-typert-protocol/src/remote-error.ts",
-      "@deepseek-ai/dsh-error": join(projectRoot, "vendor/deepseek-harness/packages/util/error/src/index.ts"),
-    },
-    // Consume the shell's existing components and CSS instead of bundling a
-    // second copy of the native controls into the overlay.
-    external: clientPlatformModules,
-    loader: {
-      ".css": "text",
-      ".png": "dataurl",
-    },
-    define: {
-      "process.env.NODE_ENV": JSON.stringify(
-        process.env.NODE_ENV ?? "production",
-      ),
-    },
-    banner: {
-      js: `window.__ModuleLoader__.load({ id: ${JSON.stringify(
-        overlayPackageId,
-      )}, factory: (require) => { var module = { exports: {} }; var exports = module.exports;`,
-    },
-    footer: {
-      js: "return module.exports; } });",
-    },
-    sourcemap: true,
+  buildOverlayClient("index.tsx"),
+  buildOverlayClient("tabs/files/file-icon-loader.ts", "client.file-icons.js"),
+  buildOverlayClient("tabs/files/syntax-worker-client.ts", "client.syntax-highlight.js", {
+    __MINKE_SYNTAX_ENGINE_FILE__: JSON.stringify(syntaxEngine),
+    __MINKE_SYNTAX_WORKER_FILE__: JSON.stringify(syntaxWorker),
   }),
 ]);
-
-const clientBundle = await readFile(
-  join(overlayOutputRoot, "client.js"),
-  "utf8",
-);
-if (!clientBundle.startsWith("window.__ModuleLoader__.load(")) {
-  throw new Error(
-    "Minke overlay client bundle is missing its Harness loader wrapper",
-  );
-}
-if ([...clientBundle.matchAll(/require\(["'](@deepseek-ai\/[^"']+)["']\)/gu)]
-  .some(([, specifier]) => !clientPlatformModules.includes(specifier))) {
-  throw new Error(
-    "Minke overlay client bundle leaked a non-platform Harness value import",
-  );
-}
 
 console.log(
   `Built ${modelRuntimePackageId} in ${modelRuntimeOutputRoot}`,

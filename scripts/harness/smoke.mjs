@@ -325,27 +325,27 @@ async function fetchManifest(server) {
   return parseBootManifest(await response.text());
 }
 
-let minkeHostRpcSequence = 0;
+let smokeRpcSequence = 0;
 
-async function callMinkeHost(server, endpoint, payload) {
+async function callHarnessRemote(server, method, args = {}) {
   const rpcId =
-    `minke-host-smoke-${String(Date.now())}-${String(++minkeHostRpcSequence)}`;
+    `minke-host-smoke-${String(Date.now())}-${String(++smokeRpcSequence)}`;
   const response = await server.fetch(
-    `${server.baseUrl}/api/minke/${endpoint}`,
+    `${server.baseUrl}/api/${method}`,
     {
       method: "POST",
       headers: { "content-type": "application/json" },
       body: JSON.stringify({
         type: "client-request",
         rpcId,
-        method: `minke/${endpoint}`,
-        payload: { args: endpoint === "capabilities" ? {} : { request: payload } },
+        method,
+        payload: { args },
       }),
     },
   );
   if (!response.ok) {
     throw new Error(
-      `POST /api/minke/${endpoint} failed with HTTP ${String(response.status)}`,
+      `POST /api/${method} failed with HTTP ${String(response.status)}`,
     );
   }
   const envelope = await response.json();
@@ -354,23 +354,19 @@ async function callMinkeHost(server, endpoint, payload) {
     envelope.rpcId !== rpcId
   ) {
     throw new Error(
-      `Minke Host returned an invalid ${endpoint} envelope: ${JSON.stringify(envelope)}`,
+      `Harness returned an invalid ${method} envelope: ${JSON.stringify(envelope)}`,
     );
   }
   if (envelope.result?.ok !== true) {
     throw new Error(
-      `Minke Host ${endpoint} failed: ${JSON.stringify(envelope.result?.error)}`,
+      `Harness Remote ${method} failed: ${JSON.stringify(envelope.result?.error)}`,
     );
   }
   return envelope.result.value;
 }
 
 async function fetchMinkeHostCapabilities(server) {
-  const capabilities = await callMinkeHost(
-    server,
-    "capabilities",
-    {},
-  );
+  const capabilities = await callHarnessRemote(server, "minke/capabilities");
   try {
     return parseMinkeHostCapabilities(capabilities);
   } catch (cause) {
@@ -926,6 +922,9 @@ async function main() {
     if (!modelUpdate.ok) throw new Error(`native model settings edit failed (${modelUpdate.status})`);
     await waitForModelProvider(server, "minke-smoke-live");
     const minkeCapabilities = await fetchMinkeHostCapabilities(server);
+    if (typeof await callHarnessRemote(server, "desktopFiles/canOpen") !== "boolean") {
+      throw new Error("DSH desktopFiles did not report native path capability");
+    }
     await smokeMinkeApiTrust(server);
     await smokeMinkePwa(server);
     await smokeFeedbackPolicy(server);

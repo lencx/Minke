@@ -3,7 +3,7 @@
 const assert = require('node:assert/strict');
 const { readFile, writeFile } = require('node:fs/promises');
 const { join } = require('node:path');
-const { nativeTheme, screen, webContents } = require('electron');
+const { app, nativeTheme, screen, webContents } = require('electron');
 const { fillsFullscreenViewport } = require('./support/sidebar-geometry.cjs');
 const { verifyWindowDrag, observeWindowDragRecall, verifyWindowDragRecall } = require('./window-drag-ui.cjs');
 
@@ -31,11 +31,19 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
     window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
   };
   const focusWindow = async () => {
-    const { app } = require('electron');
-    if (process.platform === 'darwin') app.focus({ steal: true });
-    window.show();
-    window.focus();
-    await waitFor(() => window.isFocused(), 'native input window focus');
+    let nextAttemptAt = 0;
+    await waitFor(() => {
+      if (window.isFocused()) return true;
+      const now = performance.now();
+      if (now < nextAttemptAt) return false;
+      // A native activation can supersede our focus request. Retry while the
+      // window is unfocused and give each request time to take effect.
+      nextAttemptAt = now + 150;
+      if (process.platform === 'darwin') app.focus({ steal: true });
+      if (!window.isVisible()) window.show();
+      window.focus();
+      return window.isFocused();
+    }, 'native input window focus');
   };
   const pressShortcut = async (keyCode, modifiers = [process.platform === 'darwin' ? 'meta' : 'control']) => {
     await focusWindow();
@@ -50,7 +58,7 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
       window.webContents.sendInputEvent({ type: 'keyUp', keyCode, modifiers });
     }
   };
-  const click = async (selector, index = 0) => {
+  const click = async (selector, index = 0, rightInset = null) => {
     // Background input can change activeElement without dispatching the blur
     // that saves a form. Restore native focus before delivering real clicks.
     await focusWindow();
@@ -63,7 +71,10 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
         // A compact tab's close control can cover its center once hovered.
         // Select from the leading area; explicit close-button clicks stay centered.
         const selectingTab = button.matches('[data-dockkit-tab]');
-        const x = rect.left + (selectingTab ? Math.min(10, rect.width / 4) : rect.width / 2);
+        const inset = ${JSON.stringify(rightInset)};
+        const x = inset === null
+          ? rect.left + (selectingTab ? Math.min(10, rect.width / 4) : rect.width / 2)
+          : rect.right - inset;
         const y = rect.top + rect.height / 2;
         const hit = document.elementFromPoint(x, y);
         if (hit && (hit === button || button.contains(hit)) &&
@@ -123,6 +134,58 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
       assert.ok(Math.abs(x) < 0.5 && Math.abs(y) < 0.5, `${label}: SVG stays centered`);
     }
   };
+  const assertHeaderHitAreas = async (selectors, { pendingRightbarTrack = false } = {}) => {
+    const results = await rendererValue(window, `() => {
+      const frame = document.querySelector('[data-shell-overlay]').parentElement;
+      const style = frame.style.cssText;
+      const collapsed = frame.hasAttribute('data-rightbar-collapsed');
+      try {
+        if (${pendingRightbarTrack}) {
+          // A visible dock can precede the conversation grid making room for it.
+          const leftTrack = getComputedStyle(frame).gridTemplateColumns.split(' ')[0];
+          frame.style.transition = 'none';
+          frame.style.gridTemplateColumns = leftTrack + ' minmax(0, 1fr) 0px';
+          frame.setAttribute('data-rightbar-collapsed', '');
+        }
+        return ${JSON.stringify(selectors)}.map(selector =>
+          [...document.querySelectorAll(selector)]
+            .filter(button => button.checkVisibility({ checkVisibilityCSS: true }) && !button.disabled)
+            .map(button => {
+              const { left, top, right, bottom, width, height } = button.getBoundingClientRect();
+              const x = left + width / 2;
+              const y = top + height / 2;
+              const points = {
+                center: [x, y], left: [left + 1, y], right: [right - 1, y],
+                top: [x, top + 1], bottom: [x, bottom - 1],
+              };
+              const blocked = Object.entries(points).flatMap(([point, [px, py]]) => {
+                const hit = document.elementFromPoint(px, py);
+                if (button.contains(hit)) return [];
+                return [{ point, by: hit?.closest('button')?.getAttribute('aria-label') ?? hit?.getAttribute('class') ?? hit?.tagName }];
+              });
+              return { label: button.getAttribute('aria-label'), blocked };
+            })
+        );
+      } finally {
+        if (${pendingRightbarTrack}) {
+          frame.style.cssText = style;
+          frame.toggleAttribute('data-rightbar-collapsed', collapsed);
+        }
+      }
+    }`);
+    for (const [index, buttons] of results.entries()) {
+      assert.ok(buttons.length > 0, `missing visible header control ${selectors[index]}`);
+      for (const { label, blocked } of buttons) {
+        assert.deepEqual(blocked, [], `${label}: center and all four edges must be clickable`);
+      }
+    }
+  };
+  const waitForSidebarTransform = () => waitFor(() => rendererValue(window, `() => {
+    const panel = document.querySelector('[data-sidebar-right-panel="fullscreen"]');
+    // DockKit's tab-strip fades are scroll-driven; only the slide affects these bounds.
+    return !panel.getAnimations({ subtree: true }).some(animation =>
+      animation.transitionProperty === 'transform' && animation.playState !== 'finished' && animation.playState !== 'idle');
+  }`), 'fullscreen Sidebar transition');
   const assertHeaderAlignment = async state => {
     await verifyWindowDrag({ window, rendererValue }, state);
     const hoverAppearance = selector => waitFor(async () => {
@@ -354,7 +417,8 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
   `), 'blank Session Sidebar opener');
   assert.equal(await rendererValue(window, `() => document.querySelectorAll('[data-minke-tabs-placement="right"]').length`), 0, 'a blank Session uses only the native Sidebar opener');
   await assertHeaderAlignment('collapsed Sidebar');
-  await click('[data-sidebar-right-expand]');
+  await assertHeaderHitAreas(['[data-sidebar-right-expand]']);
+  await click('[data-sidebar-right-expand]', 0, 2);
   await waitFor(() => rendererValue(window, `() => document.querySelector('[data-sidebar-right-panel][data-sidebar-right-open]') !== null`), 'blank Session native Sidebar');
   await waitFor(() => rendererValue(window, `() => {
     const frame = document.querySelector('[data-shell-overlay]').parentElement;
@@ -363,6 +427,9 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
       .some(animation => animation.playState === 'running');
   }`), 'Sidebar and conversation column transition');
   await assertHeaderAlignment('open Sidebar');
+  const dockedHeader = ['[data-sidebar-right-mode="fullscreen"]', '[data-sidebar-right-toggle]'];
+  await assertHeaderHitAreas(dockedHeader);
+  await assertHeaderHitAreas(dockedHeader, { pendingRightbarTrack: true });
   if (process.env.MINKE_SIDEBAR_SCREENSHOT) {
     await writeFile(process.env.MINKE_SIDEBAR_SCREENSHOT, (await window.webContents.capturePage()).toPNG());
     const headerClip = await rendererValue(window, `() => {
@@ -585,11 +652,9 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
     await assertGuideLayout(`fullscreen at width ${width}`);
     await verifyWindowDrag({ window, rendererValue }, `fullscreen at width ${width}`);
     await verifyWindowDragRecall({ window, rendererValue });
+    await waitForSidebarTransform();
+    await assertHeaderHitAreas(['[data-sidebar-right-mode="push"]', '[data-sidebar-right-toggle]']);
     if (process.platform === 'darwin') {
-      await waitFor(() => rendererValue(window, `() => {
-        const panel = document.querySelector('[data-sidebar-right-panel="fullscreen"]');
-        return !panel.getAnimations({ subtree: true }).some(animation => animation.playState === 'running' && animation.effect.getTiming().iterations !== Infinity);
-      }`), 'fullscreen Sidebar transition');
       const chrome = await rendererValue(window, `() => {
         const panel = document.querySelector('[data-sidebar-right-panel="fullscreen"]');
         const strip = panel.querySelector('[data-dockkit-strip]');
@@ -719,6 +784,8 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
   // Workspace files together, including after the renderer restores its layout.
   await click('[data-sidebar-right-mode="fullscreen"]');
   await waitFor(() => rendererValue(window, `() => document.querySelector('[data-dockkit-split-button]:not([disabled])') !== null`), 'native split control in the expanded Sidebar');
+  await waitForSidebarTransform();
+  await assertHeaderHitAreas(['[data-dockkit-add-tab]', '[data-dockkit-split-button]']);
   await click('[data-dockkit-split-button]:not([disabled])');
   await waitFor(() => rendererValue(window, `() => document.querySelectorAll('[data-sidebar-right-panel] [data-dockkit-pane]').length === 2`), 'two native panes');
   await click('button[data-sidebar-right-guide-entry="files"]');
@@ -1028,11 +1095,16 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
   };
   await openPlugins();
   await waitFor(() => rendererValue(window, `() => document.querySelector('[data-plugin-panel][aria-busy="false"] [data-plugin-package]') !== null`), 'native DSH Plugins page');
-  const installButtons = '[data-plugin-panel] header button';
-  const installButtonIndex = await rendererValue(window, `() => [...document.querySelectorAll(${JSON.stringify(installButtons)})]
-    .findIndex(button => button.textContent.trim() === 'Add plugin')`);
-  assert.ok(installButtonIndex >= 0, 'native Plugins page exposes Add plugin');
-  await click(installButtons, installButtonIndex);
+  const installButton = '[data-plugin-panel] header button[aria-label="Add plugin"]:not(:disabled)';
+  await waitFor(() => rendererValue(window, `() => {
+    const button = document.querySelector(${JSON.stringify(installButton)});
+    if (!button) return false;
+    const bounds = () => JSON.stringify(button.getBoundingClientRect());
+    const initial = bounds();
+    return new Promise(resolve => requestAnimationFrame(() => requestAnimationFrame(() =>
+      resolve(button.isConnected && initial === bounds()))));
+  }`), 'stable native Add plugin button');
+  await click(installButton);
   await waitFor(() => rendererValue(window, `() => document.querySelector('[role="dialog"] input[aria-label="Package name or address"]') !== null`), 'DSH Add plugin dialog');
   await click('[role="dialog"] button[aria-label="Close"]');
   await waitFor(() => rendererValue(window, `() => document.querySelector('[role="dialog"]') === null`), 'native plugin dialog dismissed');

@@ -193,11 +193,12 @@ for (const [label, provider, runtimeId, model] of [
     const load = name => import(pathToFileURL(runtimeRequire.resolve(name)).href);
     const [{ Context }, Llm, { default: Loader }, Session, ...services] = await Promise.all([
       load("@deepseek-ai/cordis"), load("@deepseek-ai/dsh-llm"), load("@deepseek-ai/cordis-plugin-loader"),
-      load("@deepseek-ai/dsh-session"), load("@deepseek-ai/dsh-session-projection"),
+      load("@deepseek-ai/dsh-session"), load("@deepseek-ai/dsh-session-store"),
+      load("@deepseek-ai/dsh-session-data-persisted"), load("@deepseek-ai/dsh-session-projection"),
       load("@deepseek-ai/dsh-system-prompt"), load("@deepseek-ai/dsh-tools"), load("@deepseek-ai/dsh-agent"),
     ]);
-    const [NativeToolExecutor, Retry, { default: AgentLoop }] = await Promise.all([
-      load("@deepseek-ai/dsh-tool-executor-native"), load("@deepseek-ai/dsh-llm-retry"), load("@deepseek-ai/dsh-agent-loop"),
+    const [NativeToolRegistry, Retry, { default: AgentLoop }] = await Promise.all([
+      load("@deepseek-ai/dsh-tool-registry-native"), load("@deepseek-ai/dsh-llm-retry"), load("@deepseek-ai/dsh-agent-loop"),
     ]);
     let loaded = true;
     let loads = 0;
@@ -235,8 +236,8 @@ for (const [label, provider, runtimeId, model] of [
     ctx.provide("credentials", { resolve: async () => undefined, readRecord: async () => undefined });
     ctx.provide("subprocess", { resolveExecutable: async () => { throw new Error("no CLI needed"); } });
     await ctx.plugin(Loader);
-    for (const service of [Llm, Session, ...services]) await ctx.plugin(service.default);
-    await ctx.plugin(NativeToolExecutor);
+    for (const service of [Llm, ...services]) await ctx.plugin(service.default);
+    await ctx.plugin(NativeToolRegistry);
     await ctx.plugin(Retry);
     await ctx.plugin(AgentLoop, { agents: [] });
     const config = {

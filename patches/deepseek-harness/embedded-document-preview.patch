@@ -1,7 +1,8 @@
 diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib/client.js b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib/client.js
 --- a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib/client.js
 +++ b/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib/client.js
-@@ -2812,2 +2812,54 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
+@@ -2894,4 +2894,56 @@
+   const NS = `sidebarDocumentPreview`;
    const inject = [`slots`, `locale`, `sidebarRightTabs`, `remote`, `remote.workspaceFiles`, `configForms`, `resources`, `fileDrag`];
 +  // Minke owns drafts; DSH owns rendering, resource reads and HTML isolation.
 +  function registerMinkeDocumentPreview(ctx) {
@@ -56,7 +57,10 @@ diff --git a/node_modules/@deepseek-ai/dsh-client-ui-sidebar-documentpreview/lib
 +      ctx.effect(() => ctx.reflect.provide("minkeDocumentPreview", { Body }));
 +  }
    function apply(ctx, config) {
-@@ -2831,2 +2883,3 @@ In order to be iterable, non-array objects must have a [Symbol.iterator]() metho
+     const previews = new DocumentPreviewRegistry();
+@@ -2913,4 +2965,5 @@
+     apply$1(ctx, config.excel.get() ?? EXCEL_DEFAULTS);
      apply$3(ctx);
 +    registerMinkeDocumentPreview(ctx);
-   }
+     const summaryId = `@deepseek-ai/dsh-client-ui-sidebar-documentpreview/compaction`;
+     const t = ctx.locale.bind(`documentMarkdown`);

@@ -4,7 +4,7 @@ import {
   SlidersHorizontal,
   type LucideIconData,
 } from "@lucide/icons";
-import { Button, SegmentedTabs, type SegmentedTab } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, SegmentedTabs, type SegmentedTab } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import {
   Component,
   useEffect,

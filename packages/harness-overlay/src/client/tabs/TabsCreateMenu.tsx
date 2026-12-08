@@ -10,7 +10,7 @@ import {
 import {
   createPortal,
 } from "react-dom";
-import { Button, MenuSurface, ShortcutKeys } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, MenuSurface, ShortcutKeys } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import {
   detectShortcutPlatform,
   formatShortcutBindingParts,

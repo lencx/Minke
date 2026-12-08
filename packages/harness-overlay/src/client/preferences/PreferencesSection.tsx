@@ -1,4 +1,4 @@
-import { Button, Input, Switch } from "@deepseek-ai/dsh-client-ui-primitives";
+import { Button, Input, Switch } from "@deepseek-ai/dsh-client-ui-primitives/client";
 import {
   useEffect,
   useState,

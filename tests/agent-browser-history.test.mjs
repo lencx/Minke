@@ -359,30 +359,34 @@ test("Agent Browser history prunes only the event timeline", async (t) => {
     path: agentBrowserHistoryFilePath(directory),
     maxRetainedVisits: 2,
   });
-  for (let index = 1; index <= 3; index += 1) {
+  const timestamps = [1_000, 3_000, 3_000, 3_000, 500];
+  for (const [index, visitedAt] of timestamps.entries()) {
     history.recordVisit({
-      actor: index === 2 ? "human" : "agent",
+      actor: index === 1 ? "human" : "agent",
       navigationKind: "document",
       sessionId: "agent-retention",
-      url: `https://example.com/docs?visit=${String(index)}`,
-      visitedAt: index * 1_000,
+      url: `https://example.com/docs?visit=${String(index + 1)}`,
+      visitedAt,
     });
   }
 
   const snapshot = history.read({ limit: 20 });
-  assert.equal(snapshot.totalVisits, 3);
+  assert.equal(snapshot.totalVisits, 5);
   assert.equal(snapshot.retainedVisits, 2);
   assert.equal(snapshot.uniquePaths, 1);
+  assert.equal(snapshot.agentVisits, 4);
+  assert.equal(snapshot.humanVisits, 1);
   assert.deepEqual(
     snapshot.visits.map(
-      ({ visitedAt, pathVisitCount }) => ({
+      ({ visitId, visitedAt, pathVisitCount }) => ({
+        visitId,
         visitedAt,
         pathVisitCount,
       }),
     ),
     [
-      { visitedAt: 3_000, pathVisitCount: 3 },
-      { visitedAt: 2_000, pathVisitCount: 3 },
+      { visitId: 4, visitedAt: 3_000, pathVisitCount: 5 },
+      { visitId: 3, visitedAt: 3_000, pathVisitCount: 5 },
     ],
   );
   history.close();

@@ -7,6 +7,7 @@ import * as React from "react";
 import * as jsx from "react/jsx-runtime";
 import { JSDOM } from "../vendor/deepseek-harness/node_modules/jsdom/lib/api.js";
 import { paginate, validateHistoryWindow } from "../vendor/deepseek-harness/packages/api/session-controller/lib/types/history.js";
+import { stepRunsGrouped } from "../vendor/deepseek-harness/packages/client/ui-chat/src/client/chat/step-process.ts";
 import {
   applyHarnessRuntimePatches,
   resolveHarnessRuntimePatches,
@@ -95,6 +96,7 @@ test("collapsed process groups defer members until first expansion and retain th
   const bindings = {
     react: React,
     react_jsx_runtime: jsx,
+    stepRunsGrouped,
     ChatGroupSeat_module_css_default: { content: "content" },
     useDisclosure() {
       const [expanded, setExpanded] = React.useState(false);

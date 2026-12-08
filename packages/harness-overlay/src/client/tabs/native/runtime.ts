@@ -204,6 +204,15 @@ export class NativeTabsRuntime implements TabsLayoutDelegate {
     this.#syncing = true;
     try {
       let snapshot = connection.read();
+      // A sync can write back to DSH while reconciling content or pending intents.
+      let layoutChanged = false;
+      const readSnapshot = () => {
+        if (layoutChanged) {
+          snapshot = connection.read();
+          layoutChanged = false;
+        }
+        return snapshot;
+      };
       const current = snapshot.surfaces.find(surface => surface.sessionId === this.#sidebar?.mounted.getSnapshot());
       const sessionId = current?.sessionId;
       const changedSession = this.#sessionId !== sessionId;
@@ -216,7 +225,10 @@ export class NativeTabsRuntime implements TabsLayoutDelegate {
         for (const record of previous?.tabs ?? []) {
           const id = minkeTabId(record.contentId);
           if (id === undefined || !this.#tabs.tab(id)) continue;
-          if (!surface.tabs.some(tab => tab.contentId === record.contentId)) this.#tabs.close(id);
+          if (!surface.tabs.some(tab => tab.contentId === record.contentId)) {
+            this.#tabs.close(id);
+            layoutChanged = true;
+          }
         }
       }
 
@@ -229,36 +241,42 @@ export class NativeTabsRuntime implements TabsLayoutDelegate {
           connection.open(sessionId, {
             kind: `minke.${tab.kind}`, contentId: nativeContentId(tab.id), title: tab.title,
           }, false);
+          layoutChanged = true;
         }
-        if (changedSession && carry.visible && carry.activeId) {
-          const surface = connection.read().surfaces.find(value => value.sessionId === sessionId);
-          const tab = surface?.tabs.find(record => record.contentId === nativeContentId(carry.activeId!));
-          if (tab) connection.focus(sessionId, tab.id);
-        }
+        const focus = (id: string): void => {
+          const surface = readSnapshot().surfaces.find(value => value.sessionId === sessionId);
+          const tab = surface?.tabs.find(record => record.contentId === nativeContentId(id));
+          if (tab) {
+            connection.focus(sessionId, tab.id);
+            layoutChanged = true;
+          }
+        };
+        if (changedSession && carry.visible && carry.activeId) focus(carry.activeId);
         this.#activationRequested = false;
         // Content is mapped first so a deferred focus can use the native id.
         // Preserve request order when native and custom opens were interleaved.
         for (const intent of this.#pending.splice(0)) {
+          if (intent.type === "focus") {
+            focus(intent.id);
+            continue;
+          }
           if (intent.type === "native") this.#sidebar?.openTab(intent.kind);
-          else if (intent.type === "visible") connection.setExpanded(sessionId, intent.visible);
-          else {
-            const surface = connection.read().surfaces.find(value => value.sessionId === sessionId);
-            const tab = surface?.tabs.find(record => record.contentId === nativeContentId(intent.id));
-            if (tab) connection.focus(sessionId, tab.id);
+          else connection.setExpanded(sessionId, intent.visible);
+          layoutChanged = true;
+        }
+      }
+      // Undo must not resurrect a disposed PTY/WebView. Native document history
+      // remains owned by DSH and is unaffected by this content-specific cleanup.
+      for (const surface of readSnapshot().surfaces) {
+        for (const record of surface.tabs) {
+          const id = minkeTabId(record.contentId);
+          if (id !== undefined && !this.#tabs.tab(id)) {
+            connection.close(record.contentId);
+            layoutChanged = true;
           }
         }
       }
-      snapshot = connection.read();
-      // Undo must not resurrect a disposed PTY/WebView. Native document history
-      // remains owned by DSH and is unaffected by this content-specific cleanup.
-      for (const surface of snapshot.surfaces) {
-        for (const record of surface.tabs) {
-          const id = minkeTabId(record.contentId);
-          if (id !== undefined && !this.#tabs.tab(id)) connection.close(record.contentId);
-        }
-      }
-      snapshot = connection.read();
-      this.#surfaces = new Map(snapshot.surfaces.map(surface => [surface.sessionId, surface]));
+      this.#surfaces = new Map(readSnapshot().surfaces.map(surface => [surface.sessionId, surface]));
       const active = sessionId === undefined ? undefined : this.#surfaces.get(sessionId);
       if (active) {
         const record = active.tabs.find(tab => tab.id === active.activeId);

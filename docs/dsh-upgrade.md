@@ -1,6 +1,13 @@
 # DSH 升级说明
 
-当前源码使用 DSH `0.2.2-rc.5`，固定在[官方主分支同步提交 `2e39e70`](https://github.com/deepseek-ai/deepseek-harness/commit/2e39e70496aa02986ca6a820c5d497e816b69d7e)。已安装应用的内置版本以该应用的发布说明为准。
+当前源码使用 DSH `0.2.3-alpha.4`（`da0d984`）。已安装应用的内置版本以该应用的发布说明为准。[DSH 官方发布说明](https://github.com/deepseek-ai/deepseek-harness/releases/tag/dsh-v0.2.3-alpha.4)
+
+## 升级至 0.2.3-alpha.4
+
+- **从源码构建**需要 Node.js 24.x（至少 24.22.3），或 26.13.1 及以上版本。桌面应用内置与 DSH Desktop 相同的 Electron 44.11.5。
+- **桌面行为**复用 DSH Desktop 的退出任务检查，涵盖运行中的任务、排队消息、后台作业和已启用的提醒。在 macOS 上，点击非前台窗口时，同一次点击即可激活窗口并操作页面。
+- **用系统应用打开文件**通过标准 `desktopFiles` 接口。自定义客户端和授权规则需将旧的 `session` 方法改为 `desktopFiles/canOpen`、`desktopFiles/open` 和 `desktopFiles/applications`。若 Profile 手动配置了 `nativeOpen`，请将它从 `session-controller` 移到 `workspace-files`。[迁移说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/docs/upgrade-guide/v0.2.3-alpha.3/desktop-files-remote/guide.zh.md)
+- **自定义 Web 插件**可以从对应包的 `/client` 入口导入 `ui-primitives`、`ui-slots` 和 `ui-dockkit`。自行维护完整 Web 配置的插件作者需在 `ui-renderer` 之前注册这三个插件。[迁移说明](https://github.com/deepseek-ai/deepseek-harness/blob/dsh-v0.2.3-alpha.4/docs/upgrade-guide/v0.2.3-alpha.2/client-packages-dynamic-plugins/guide.zh.md)
 
 ## 升级至 0.2.2-rc.5
 

@@ -1,19 +1,56 @@
 diff --git a/node_modules/@deepseek-ai/dsh-sandbox-local/lib/index.js b/node_modules/@deepseek-ai/dsh-sandbox-local/lib/index.js
 --- a/node_modules/@deepseek-ai/dsh-sandbox-local/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-sandbox-local/lib/index.js
-@@ -124,3 +124,4 @@ function defaultProbeBwrap(timeoutMs) {
+@@ -93,73 +93,95 @@
+ /** Probe whether `bwrap` can create the profile; the provider caches the bounded result. */
+ function defaultProbeBwrap(timeoutMs) {
+ 	return spawnSync("bwrap", [
+ 		...bwrapProfileArgs({
+ 			mode: "read-only",
+ 			workspaceRoot: "/"
+ 		}),
+ 		"--",
+ 		"true"
+ 	], {
  		timeout: timeoutMs,
 -		stdio: "ignore"
 +		stdio: "ignore",
 +		windowsHide: true
  	}).status === 0;
-@@ -146,3 +147,4 @@ function defaultProbeSeatbelt(seatbeltExec, timeoutMs) {
+ }
+ /**
+ * Functional Seatbelt probe: apply the real `read-only` profile through
+ * `sandbox-exec -p` and run `true` under it — exit 0 means the kernel
+ * accepted and enforced the profile (`sandbox-exec` exits non-zero when
+ * `sandbox_init` refuses it). A missing `sandbox-exec` (every non-macOS
+ * host) fails the spawn and probes `unusable`, exactly like the other
+ * rungs' absent binaries. Apple marks the CLI deprecated but ships it on
+ * every macOS; if it ever disappears, this probe is what fails closed.
+ */
+ function defaultProbeSeatbelt(seatbeltExec, timeoutMs) {
+ 	return spawnSync(seatbeltExec, [
+ 		...seatbeltProfileArgs({
+ 			mode: "read-only",
+ 			workspaceRoot: "/"
+ 		}),
+ 		"--",
+ 		"true"
+ 	], {
  		timeout: timeoutMs,
 -		stdio: "ignore"
 +		stdio: "ignore",
 +		windowsHide: true
  	}).status === 0;
-@@ -159,3 +161,21 @@ function defaultProbeWindowsAcl(runnerInvocation, timeoutMs) {
+ }
+ /**
+ * Functional windows-acl probe: run the runner in read-only mode (zero grants,
+ * no ACL mutation) around `cmd /c exit 0` — exit 0 means the runner created
+ * the restricted token and spawned the child under it. The win32 chain is a
+ * sole candidate, so the product never probes; the probe exists for override
+ * chains and mirrors the other rungs' shape.
+ */
+ function defaultProbeWindowsAcl(runnerInvocation, timeoutMs) {
+ 	const program = runnerInvocation[0];
  	if (program === void 0) return false;
 +	const bootstrap = process.env.MINKE_NODE_BOOTSTRAP;
 +	const embeddedExecutable = process.env.MINKE_NODE_EXECUTABLE;
@@ -35,13 +72,34 @@ diff --git a/node_modules/@deepseek-ai/dsh-sandbox-local/lib/index.js b/node_mod
  	return spawnSync(program, [
 +		...bootstrapArgs,
  		...runnerInvocation.slice(1),
-@@ -174,3 +194,5 @@ function defaultProbeWindowsAcl(runnerInvocation, timeoutMs) {
+ 		"--workspace",
+ 		tmpdir(),
+ 		"--temp",
+ 		tmpdir(),
+ 		"--mode",
+ 		"read-only",
+ 		"--",
+ 		"cmd",
+ 		"/c",
+ 		"exit",
+ 		"0"
+ 	], {
  		timeout: timeoutMs,
 -		stdio: "ignore"
 +		stdio: "ignore",
 +		env: environment,
 +		windowsHide: true
  	}).status === 0;
+ }
+ /**
+ * The runner chain per platform — selection is BY PLATFORM first, probes
+ * second: a platform's chain is probed in preference order only when it has
+ * MORE than one candidate (probing arbitrates; it does not re-validate a
+ * choice that has no alternative). A platform with no chain fails closed at
+ * `confine()`. Linux prefers `bwrap` (its mount profile is closest to the
+ * mode vocabulary) over the Landlock launcher; darwin has exactly one
+ * candidate, selected without any probe.
+ */
 diff --git a/node_modules/@deepseek-ai/dsh-sdk-client/lib/index.js b/node_modules/@deepseek-ai/dsh-sdk-client/lib/index.js
 --- a/node_modules/@deepseek-ai/dsh-sdk-client/lib/index.js
 +++ b/node_modules/@deepseek-ai/dsh-sdk-client/lib/index.js
@@ -139,3 +197,32 @@ diff --git a/node_modules/@deepseek-ai/dsh-experimental-liveshare/lib/index.js b
  		const child = spawn(this.options.command.executable, [...this.options.command.args], {
 +			windowsHide: true,
  			env: {
+diff --git a/node_modules/@deepseek-ai/dsh-environment/lib/daemon.js b/node_modules/@deepseek-ai/dsh-environment/lib/daemon.js
+--- a/node_modules/@deepseek-ai/dsh-environment/lib/daemon.js
++++ b/node_modules/@deepseek-ai/dsh-environment/lib/daemon.js
+@@ -7004,7 +7004,8 @@
+ 			"true"
+ 		], {
+ 			timeout: PROBE_TIMEOUT_MS,
+-			stdio: "ignore"
++			stdio: "ignore",
++			windowsHide: true
+ 		}).status === 0;
+ 		case "landlock": return false;
+ 	}
+@@ -7978,6 +7979,7 @@
+ 			};
+ 			const child = input === void 0 ? spawn(command, args, {
+ 				...options,
++				windowsHide: true,
+ 				stdio: [
+ 					"ignore",
+ 					"pipe",
+@@ -7985,6 +7987,7 @@
+ 				]
+ 			}) : spawn(command, args, {
+ 				...options,
++				windowsHide: true,
+ 				stdio: [
+ 					"pipe",
+ 					"pipe",

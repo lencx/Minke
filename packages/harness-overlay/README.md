@@ -219,8 +219,8 @@ service withdrawal; Minke retains file request validation and its root boundary.
 The source-mode Remote decorators keep the existing esbuild pipeline; method
 parameter names are part of the wire contract and must not be minified.
 
-Files system-open actions use `remote.session.canOpenWorkspacePath()` and
-`openWorkspacePath({ path }, signal)` for both desktop and browser clients.
+Files system-open actions use `remote.desktopFiles.canOpen()` and
+`remote.desktopFiles.open({ path }, signal)` for both desktop and browser clients.
 The serving Host owns native opening and path mapping verification; Files hides
 these actions when that Host lacks the capability. The private Files-open IPC,
 preload verb and `FileManagerRuntime.open()` are retired. File browsing, editing,

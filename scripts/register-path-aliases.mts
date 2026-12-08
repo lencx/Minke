@@ -57,8 +57,7 @@ registerHooks({
   },
   resolve(specifier, context, nextResolve) {
     // DSH shares the shell's React at runtime. Node tests likewise share the
-    // test renderer's copy instead of mixing the linked checkout's React 18
-    // with the product test harness's React 19.
+    // test renderer's copy so shared components use the same hooks as the renderer.
     if (context.parentURL?.startsWith(harnessSourcePrefix) && /^react(?:-dom)?(?:\/|$)/u.test(specifier)) {
       return nextResolve(pathToFileURL(projectRequire.resolve(specifier)).href, context);
     }

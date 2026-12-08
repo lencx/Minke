@@ -3,8 +3,10 @@ import { EventEmitter } from "node:events";
 import test from "node:test";
 import { Context } from "@deepseek-ai/cordis";
 import { HarnessError, ToolCallId } from "@deepseek-ai/dsh-llm";
+import SessionProjections from "@vendor/deepseek-harness/packages/session/session-projection/lib/index.js";
 import SystemPrompt from "@vendor/deepseek-harness/packages/core/system-prompt/lib/index.js";
 import ToolRuntime from "@vendor/deepseek-harness/packages/core/tools/lib/index.js";
+import * as NativeToolRegistry from "@vendor/deepseek-harness/packages/core/tool-registry-native/lib/index.js";
 import { executeToolFixture } from "@vendor/deepseek-harness/packages/test-support/tool-testkit/lib/index.js";
 import {
   AGENT_BROWSER_PROCESS_CHANNEL,
@@ -34,6 +36,15 @@ class FakeProcessPort extends EventEmitter {
     queueMicrotask(() => callback?.(null));
     return true;
   }
+}
+
+async function nativeToolContext() {
+  const ctx = new Context();
+  await ctx.plugin(SessionProjections);
+  await ctx.plugin(SystemPrompt);
+  await ctx.plugin(ToolRuntime);
+  await ctx.plugin(NativeToolRegistry);
+  return ctx;
 }
 
 test("desktop parent disconnect requests one graceful Harness exit", () => {
@@ -1220,9 +1231,7 @@ test("invalidated evidence does not deduplicate a query against the prior page",
 });
 
 test("browser no-progress guards conclude through the native tool pipeline", async () => {
-  const ctx = new Context();
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(ToolRuntime);
+  const ctx = await nativeToolContext();
   const port = new FakeProcessPort();
   applyAgentBrowserTools(ctx, {}, port);
   const signal = new AbortController().signal;
@@ -1298,9 +1307,7 @@ test("browser no-progress guards conclude through the native tool pipeline", asy
 });
 
 test("the native tool pipeline terminates cross-operation browser ping-pong", async () => {
-  const ctx = new Context();
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(ToolRuntime);
+  const ctx = await nativeToolContext();
   const port = new FakeProcessPort();
   applyAgentBrowserTools(ctx, {}, port);
   const signal = new AbortController().signal;
@@ -1497,9 +1504,7 @@ test("successful browser navigation oscillation concludes on the repeated state 
 });
 
 test("an unchanged redundant snapshot concludes without replaying page content", async () => {
-  const ctx = new Context();
-  await ctx.plugin(SystemPrompt);
-  await ctx.plugin(ToolRuntime);
+  const ctx = await nativeToolContext();
   const port = new FakeProcessPort();
   applyAgentBrowserTools(ctx, {}, port);
   const signal = new AbortController().signal;

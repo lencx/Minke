@@ -97,6 +97,7 @@ async function preparePatchedHarnessEnvironment(runtimeRoot) {
   ]);
   for (const [packageName, sourceRoot, files] of [
     ["dsh-sandbox-local", "packages/sandbox/sandbox-local", ["lib/index.js"]],
+    ["dsh-environment", "packages/experimental/environment", ["lib/daemon.js"]],
     ["dsh-experimental-liveshare", "packages/experimental/liveshare", ["lib/index.js"]],
     ["dsh-ptc-runtime-node", "packages/ptc-runtime/ptc-runtime-node", ["lib/index.js"]],
     ["node-addon-system", "native/system/packages/entry", ["lib/index.js"]],
@@ -1098,10 +1099,10 @@ test("every process.execPath production seam remains classified", async () => {
   }
   const upstreamProcessExecPathSeams = {
     buildTimeComposition: [
+      "vendor/deepseek-harness/apps/desktop/native/shared-texture/scripts/build.ts",
       "vendor/deepseek-harness/apps/desktop/scripts/dev.ts",
       "vendor/deepseek-harness/apps/desktop/scripts/flock-entry.ts",
-      "vendor/deepseek-harness/apps/desktop/scripts/installed-update-packaging.ts",
-      "vendor/deepseek-harness/apps/desktop/scripts/installed-update-signature.mjs",
+      "vendor/deepseek-harness/apps/desktop/scripts/native-package-builds.mjs",
       "vendor/deepseek-harness/apps/desktop/scripts/package-target.ts",
       "vendor/deepseek-harness/apps/desktop/scripts/test-host-updates.ts",
     ],
@@ -1131,11 +1132,14 @@ test("every process.execPath production seam remains classified", async () => {
     ],
     runtimeLaunchers: [
       "vendor/deepseek-harness/packages/bundle/web-app/src/index.ts",
+      // Feishu's installer and the local environment daemon use the managed subprocess provider.
+      "vendor/deepseek-harness/packages/connector/feishu/src/cli.ts",
       // MCP's child_process spawn uses Minke's installed Node bootstrap.
       "vendor/deepseek-harness/packages/experimental/browser-use-chrome-devtools-mcp/src/index.ts",
       "vendor/deepseek-harness/packages/experimental/browser-use-playwright-mcp/src/index.ts",
       // Optional mod timer delegates to the same managed subprocess provider.
       "vendor/deepseek-harness/packages/experimental/claude-code-mods/examples/blast-radius/index.ts",
+      "vendor/deepseek-harness/packages/experimental/environment-local/src/index.ts",
       // The owner gateway worker explicitly propagates Electron Node mode.
       "vendor/deepseek-harness/packages/experimental/liveshare/src/host/tunnel-supervision.ts",
       "vendor/deepseek-harness/packages/experimental/liveshare/src/host/tunnel-worker.ts",

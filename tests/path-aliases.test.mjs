@@ -71,21 +71,20 @@ test("project aliases reject unknown and escaping specifiers", () => {
   );
 });
 
-test("the pinned HarnessError runtime alias matches only dsh-llm", () => {
-  assert.deepEqual(EXACT_PATH_ALIASES, [{
-    specifier: "@deepseek-ai/dsh-llm",
-    target:
-      "vendor/deepseek-harness/packages/llm/llm/lib/index.js",
-  }]);
-  assert.equal(
-    fileURLToPath(
-      resolvePathAlias("@deepseek-ai/dsh-llm", projectRoot),
-    ),
-    resolve(
-      projectRoot,
-      "vendor/deepseek-harness/packages/llm/llm/lib/index.js",
-    ),
-  );
+test("upstream test aliases resolve only the shared runtime and client entry points", () => {
+  assert.deepEqual(EXACT_PATH_ALIASES, [
+    {
+      specifier: "@deepseek-ai/dsh-llm",
+      target: "vendor/deepseek-harness/packages/llm/llm/lib/index.js",
+    },
+    {
+      specifier: "@deepseek-ai/dsh-client-ui-primitives/client",
+      target: "vendor/deepseek-harness/packages/client/ui-primitives/src/client/index.ts",
+    },
+  ]);
+  for (const { specifier, target } of EXACT_PATH_ALIASES) {
+    assert.equal(fileURLToPath(resolvePathAlias(specifier, projectRoot)), resolve(projectRoot, target));
+  }
   assert.equal(
     resolvePathAlias("@deepseek-ai/dsh-llm-pi-ai", projectRoot),
     undefined,
@@ -94,6 +93,7 @@ test("the pinned HarnessError runtime alias matches only dsh-llm", () => {
     resolvePathAlias("@deepseek-ai/dsh-llm/types", projectRoot),
     undefined,
   );
+  assert.equal(resolvePathAlias("@deepseek-ai/dsh-client-ui-primitives", projectRoot), undefined);
 });
 
 test("Node resolves extensionless project aliases", async () => {
