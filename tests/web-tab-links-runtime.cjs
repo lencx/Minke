@@ -140,6 +140,8 @@ async function waitFor(check, label) {
 }
 
 async function click(guest, selector) {
+  guest.focus();
+
   const point = await guest.executeJavaScript(`
     (() => {
       const rect = document.querySelector(
@@ -151,6 +153,17 @@ async function click(guest, selector) {
       };
     })()
   `);
+  // Moving the pointer and observing its target confirms the guest can receive input.
+  await waitFor(async () => {
+    await guest.debugger.sendCommand('Input.dispatchMouseEvent', {
+      type: 'mouseMoved',
+      ...point,
+    });
+    const hovered = await guest.executeJavaScript(
+      `document.querySelector(${JSON.stringify(selector)}).matches(':hover')`,
+    );
+    if (hovered) return true;
+  }, `pointer over ${selector}`);
   await guest.debugger.sendCommand(
     'Input.dispatchMouseEvent',
     {
