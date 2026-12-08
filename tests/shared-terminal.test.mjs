@@ -25,7 +25,13 @@ const targets = [
 const original = new Map();
 for (const [name, source, file] of targets) {
   const path = join(scratch, 'node_modules/@deepseek-ai', name, 'lib', file);
-  const text = await readFile(join(root, 'vendor/deepseek-harness/packages', source, 'lib', file), 'utf8');
+  let text = await readFile(join(root, 'vendor/deepseek-harness/packages', source, 'lib', file), 'utf8');
+  if (file === 'client.terminal.js') {
+    // The bundled stylesheet text can differ between platform builds.
+    const xtermRule = /\.xterm(?=\s*\{)/u;
+    assert.match(text, xtermRule);
+    text = text.replace(xtermRule, '/* fixture: generated stylesheet variation */.xterm');
+  }
   original.set(name + '/' + file, text);
   await mkdir(join(path, '..'), { recursive: true });
   await writeFile(path, text);
