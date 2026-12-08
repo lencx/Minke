@@ -333,19 +333,24 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
       && !document.querySelector('${switches}').disabled`), 'native Switch restores its setting');
     // Reproduce the edge alignment seen in a shorter CI scrollport.
     await rendererValue(window, `() => { document.querySelector('${fieldSelector}').scrollIntoView({ block: 'start', behavior: 'instant' }); return true; }`);
-    await click(fieldSelector);
-    const originalLineHeight = await waitFor(() => rendererValue(window, `() => {
-      const input = document.querySelector('${fieldSelector}');
-      return document.activeElement === input && input?.value;
-    }`), 'native line spacing input focus');
-    // This isolated window has no application Edit menu; invoke its native command.
-    window.webContents.selectAll();
-    await window.webContents.insertText('1.35');
-    await waitFor(() => rendererValue(window, `() => {
-      const input = document.querySelector('${fieldSelector}');
-      return input?.value === '1.35' && document.activeElement === input
-        && input.getAttribute('aria-invalid') === 'false';
-    }`), 'native number Input receives text editing');
+    const editLineHeight = async value => {
+      await click(fieldSelector);
+      // Select in the renderer so the range is ready before Electron inserts text.
+      const previous = await waitFor(() => rendererValue(window, `() => {
+        const input = document.querySelector('${fieldSelector}');
+        if (!input || document.activeElement !== input) return false;
+        input.select();
+        return input.value;
+      }`), 'native line spacing input selection');
+      await window.webContents.insertText(value);
+      await waitFor(() => rendererValue(window, `() => {
+        const input = document.querySelector('${fieldSelector}');
+        return input?.value === ${JSON.stringify(value)} && document.activeElement === input
+          && input.getAttribute('aria-invalid') === 'false';
+      }`), 'native number Input receives text editing');
+      return previous;
+    };
+    const originalLineHeight = await editLineHeight('1.35');
     pressKey('Tab');
     await waitFor(() => rendererValue(window, `() => document.querySelector('${fieldSelector}').value === '1.35'
       && !document.querySelector('${fieldSelector}').disabled`), 'native Input saves on blur');
@@ -355,9 +360,7 @@ async function verifyNativeSidebarUI({ window, harnessUrl, fixtureUrl, rendererV
       && document.activeElement.textContent.trim() === 'Preferences'
       && document.activeElement.getAttribute('aria-selected') === 'true'`), 'native tab keyboard focus');
     assert.equal(await rendererValue(window, `() => document.querySelector('${fieldSelector}').value`), '1.35', 'native tab navigation retains settings');
-    await click(fieldSelector);
-    window.webContents.selectAll();
-    await window.webContents.insertText(originalLineHeight);
+    await editLineHeight(originalLineHeight);
     pressKey('Tab');
     await waitFor(() => rendererValue(window, `() => document.querySelector('${fieldSelector}').value === ${JSON.stringify(originalLineHeight)}
       && !document.querySelector('${fieldSelector}').disabled`), 'restore initial line spacing');
